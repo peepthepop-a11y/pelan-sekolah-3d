@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pelan Sekolah 3D SK Taman Sri Pulai</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #dcebf5; color: #1d2a33; }
+  body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  header { background: #12355b; color: #fff; padding: 6px 8px 6px; flex: 0 0 auto; box-shadow: 0 2px 6px rgba(0,0,0,.25); z-index: 2; }
+  h1 { font-size: 16px; margin: 2px 2px 6px; font-weight: 700; line-height: 1.2; }
+  h1 span { color: #ffd54f; }
+  .baris { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  #cari { flex: 1 1 150px; min-width: 0; height: 44px; border-radius: 10px; border: 0; padding: 0 12px; font-size: 16px; }
+  button { min-height: 44px; min-width: 44px; border-radius: 10px; border: 0; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 12px; }
+  #aras button { background: #e3edf7; color: #12355b; flex: 1 1 auto; }
+  #aras button.aktif { background: #ffd54f; color: #12355b; box-shadow: inset 0 0 0 2px #fff; }
+  .merah { background: #d32f2f; color: #fff; }
+  .merah.aktif { background: #ff5252; box-shadow: 0 0 0 3px #fff inset; animation: kelip 1.2s infinite; }
+  @keyframes kelip { 50% { background: #b71c1c; } }
+  #pentas { position: relative; flex: 1 1 auto; min-height: 0; }
+  #kanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #penuh { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,.92); color: #12355b; font-size: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  #petua { position: absolute; top: 10px; left: 8px; right: 64px; font-size: 13px; color: #12355b; background: rgba(255,255,255,.8); border-radius: 8px; padding: 6px 8px; transition: opacity .8s; pointer-events: none; }
+  #panel { position: absolute; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 42%; overflow: auto; background: #fff; border-radius: 14px; padding: 12px 56px 12px 14px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #panel h2 { margin: 0 0 4px; font-size: 18px; }
+  #panel p { margin: 4px 0; font-size: 15px; line-height: 1.35; }
+  #panel .kecil { color: #50606c; font-size: 14px; }
+  #panel .jalur { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  #panel ul { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  #panel li button { background: #f1f5f9; font-weight: 600; font-size: 14px; padding: 0 10px; }
+  #panel .laluan { background: #ffebee; border-left: 4px solid #d32f2f; padding: 6px 8px; border-radius: 6px; }
+  #panel .tindak { margin-top: 8px; }
+  #tutup { position: absolute; top: 6px; right: 6px; background: #eceff1; font-size: 24px; line-height: 1; padding: 0; width: 44px; }
+  #muat { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; color: #12355b; background: #dcebf5; }
+  [hidden] { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>Pelan Sekolah 3D <span>SK Taman Sri Pulai</span></h1>
+  <div class="baris">
+    <input id="cari" type="search" placeholder="Cari: kelas, makmal, tangga, 4 ADIL…" enterkeyhint="search" autocomplete="off" aria-label="Cari bilik">
+    <button id="kecemasan" class="merah">Laluan Kecemasan</button>
+  </div>
+  <div class="baris" id="aras" role="group" aria-label="Pilih aras"></div>
+</header>
+<main id="pentas">
+  <canvas id="kanvas" aria-label="Model 3D sekolah"></canvas>
+  <button id="penuh" title="Paparan penuh" aria-label="Paparan penuh">⤢</button>
+  <div id="petua">Seret untuk pusing · Cubit untuk zum · Dua jari untuk alih · Tekan bilik untuk maklumat</div>
+  <section id="panel" hidden aria-live="polite">
+    <button id="tutup" aria-label="Tutup">×</button>
+    <div id="isi"></div>
+  </section>
+  <div id="muat">Memuatkan model 3D…</div>
+</main>
+<script type="module" src="pelan3d.js"></script>
+</body>
+</html>
