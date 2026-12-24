@@ -177,6 +177,16 @@ const LAIN = [
   ['Makmal Multimedia',           155, 445, 358, 522, 4.0, '#F5C66A', '#6E9FC2', 'bangunan', 'G'],
 ];
 
+// ------------------------- JALAN DALAM KAWASAN SEKOLAH -------------------
+// [nama, x0, y0, x1, y1, garisan]  garisan: 'tengah' = garis putus-putus di tengah,
+// 'petak' = garisan petak letak kenderaan, null = tiada garisan
+const JALAN = [
+  ['Jalan Masuk',            150, 72, 442,  92, 'tengah'],  // dari pintu pagar ke barat
+  ['Dataran Utara Blok K',   289, 92, 425, 200, 'petak'],   // kawasan berturap di utara Blok K
+  ['Jalan Antara Blok M & K', 271, 92, 289, 410, 'tengah'], // sebelah barat Blok K
+  ['Jalan Timur Blok K',     385, 28, 425, 425, 'tengah'],  // dari pintu pagar ke selatan
+];
+
 // ------------------------- PAGAR, POKOK, KERETA -------------------------
 const PAGAR = {
   titik: [[8, 28], [1278, 28], [1278, 250], [1180, 706], [8, 706]], // sempadan sekolah
@@ -184,10 +194,10 @@ const PAGAR = {
   papanTanda: [300, 22],          // papan tanda sekolah (di luar pagar, tepi jalan)
 };
 const POKOK = [ // [x, y, jenis] jenis: 'k' = pokok kelapa/palma, lain = pokok rendang
-  [30, 95], [70, 92], [255, 100], [20, 230], [20, 330], [25, 420], [140, 436], [275, 436],
+  [30, 95], [70, 92], [20, 230], [20, 330], [25, 420], [140, 436], [275, 436],
   [20, 560], [60, 625], [140, 680], [260, 690], [700, 690], [820, 650], [950, 600], [1050, 600],
   [1130, 560], [1250, 275], [1240, 100], [1150, 300], [680, 610], [300, 560], [1010, 300], [1090, 410],
-  [300, 92, 'k'], [345, 98, 'k'], [1180, 140, 'k'], [1210, 300, 'k'], [990, 560, 'k'], [520, 650, 'k'],
+  [1180, 140, 'k'], [1210, 300, 'k'], [990, 560, 'k'], [520, 650, 'k'],
 ];
 
 // ------------------------- WARNA KATEGORI ----------------------------
@@ -807,6 +817,29 @@ function binaSekitar() {
   for (const m of [batang, daun, pelepah]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
 }
 
+function binaJalan([nama, x0, y0, x1, y1, garisan], i) {
+  const w = (x1 - x0) * S, d = (y1 - y0) * S, ppu = 24;
+  const [c, ctx] = kanvasBaru(Math.min(2048, Math.round(w * ppu)), Math.min(2048, Math.round(d * ppu)));
+  const kx = c.width / w, kz = c.height / d;
+  ctx.fillStyle = ctx.createPattern(teksturKonkrit('#55595d').image, 'repeat'); ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(0, 0, c.width, 3); ctx.fillRect(0, c.height - 3, c.width, 3); ctx.fillRect(0, 0, 3, c.height); ctx.fillRect(c.width - 3, 0, 3, c.height);
+  ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 0.15 * kx;
+  if (garisan === 'tengah') {
+    ctx.setLineDash([2.5 * ppu, 2 * ppu]); ctx.beginPath();
+    if (w >= d) { ctx.moveTo(0, c.height / 2); ctx.lineTo(c.width, c.height / 2); } else { ctx.moveTo(c.width / 2, 0); ctx.lineTo(c.width / 2, c.height); }
+    ctx.stroke(); ctx.setLineDash([]);
+  } else if (garisan === 'petak') {
+    // dua barisan petak letak kenderaan (2.5 m x 5 m) dengan lorong di tengah
+    for (const zr of [[0.6, 5.6], [d - 5.6, d - 0.6]]) for (let x = 1; x + 2.5 <= w - 1; x += 2.5) {
+      ctx.beginPath(); ctx.moveTo(x * kx, zr[0] * kz); ctx.lineTo(x * kx, zr[1] * kz); ctx.stroke();
+    }
+    ctx.setLineDash([1.5 * ppu, 1.5 * ppu]); ctx.beginPath(); ctx.moveTo(c.width / 2, 6.5 * kz); ctx.lineTo(c.width / 2, c.height - 6.5 * kz); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std('#ffffff', { map: tekstur(c), roughness: 0.92 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(X((x0 + x1) / 2), 0.03 + i * 0.006, Z((y0 + y1) / 2)); m.receiveShadow = true;
+  m.userData.jalan = nama; kumpAras[1].add(m);
+}
+
 function binaPerabot() {
   const kotakUnit = new THREE.BoxGeometry(1, 1, 1);
   for (const [k, list] of Object.entries(perabot)) {
@@ -823,6 +856,7 @@ binaPersekitaran();
 BLOK.forEach(binaBlok);
 JEJANTAS.forEach(binaJejantas);
 LAIN.forEach(binaLain);
+JALAN.forEach(binaJalan);
 gabungSemua();
 binaPerabot();
 binaSekitar();
