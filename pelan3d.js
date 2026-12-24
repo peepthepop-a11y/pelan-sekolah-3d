@@ -108,11 +108,11 @@ const BLOK = [
     ],
   },
   {
-    // Blok K: satu tingkat, 3 bilik darjah (bahagian hitam dalam pelan dibuang).
-    nama: 'Blok K', menegak: true, x: [290, 337], koridor: 1, tanda: '#6A1B9A',
+    // Blok K: satu tingkat, 3 bilik darjah, panjang hingga ke selatan (ikut lakaran cikgu).
+    nama: 'Blok K', menegak: true, x: [300, 347], koridor: 1, tanda: '#6A1B9A',
     warna: { dinding: '#F5C66A', tiang: '#E08C7A', bumbung: '#6E9FC2', tembok: ['#F5C66A'] },
     aras: [
-      [ ['1 ADIL', 231, 262], ['2 ADIL', 262, 292], ['4 ADIL', 292, 323] ],
+      [ ['1 ADIL', 231, 291], ['2 ADIL', 291, 351], ['4 ADIL', 351, 411] ],
     ],
   },
   {
@@ -163,7 +163,8 @@ const LAIN = [
   ['Ruang RMT',                   945, 232, 1143, 285, 3.4, '#d9d4c8', '#5F8FB8', 'pondok'],
   ['Pondok Jaga',                 323,  42, 395,  72, 3.0, '#F3E3C3', '#B8473F', 'bangunan', 'F'],
   ['Astaka',                       15,  42, 120,  72, 3.5, '#E8E0D0', '#4F86BF', 'pondok'],
-  ['Laluan Berbumbung ke Astaka', 120,  52, 323,  64, 2.6, '#cccccc', '#4F86BF', 'laluan'],
+  ['Laluan Berbumbung ke Astaka', 120,  52, 140,  64, 2.6, '#cccccc', '#4F86BF', 'laluan'],
+  ['Laluan Berbumbung ke Pondok Jaga', 185, 52, 323, 64, 2.6, '#cccccc', '#4F86BF', 'laluan'],
   ['Laluan Berbumbung Tepi Jalan', 445, 32, 1255,  40, 2.6, '#cccccc', '#B8473F', 'laluan'],
   ['Pentas & Tiang Bendera',      770, 106, 830, 120, 0.8, '#2E9E4F', '#ffffff', 'pentas'],
   ['Bilik Guru (L)',              945,  42, 1035,  72, 3.2, '#F5C66A', '#6E9FC2', 'bangunan', 'D'],
@@ -181,16 +182,17 @@ const LAIN = [
 // [nama, x0, y0, x1, y1, garisan]  garisan: 'tengah' = garis putus-putus di tengah,
 // 'petak' = garisan petak letak kenderaan, null = tiada garisan
 const JALAN = [
-  ['Jalan Masuk',            150, 72, 442,  92, 'tengah'],  // dari pintu pagar ke barat
-  ['Dataran Utara Blok K',   289, 92, 425, 200, 'petak'],   // kawasan berturap di utara Blok K
-  ['Jalan Antara Blok M & K', 271, 92, 289, 410, 'tengah'], // sebelah barat Blok K
-  ['Jalan Timur Blok K',     385, 28, 425, 425, 'tengah'],  // dari pintu pagar ke selatan
+  ['Jalan Pintu Pagar 2',    143, 28, 182,  92, null],     // dari pintu pagar kedua (barat)
+  ['Jalan Masuk',            143, 72, 442,  92, null],      // antara dua pintu pagar
+  ['Dataran Utara Blok K',   271, 92, 425, 200, 'petak'],   // kawasan berturap di utara Blok K
+  ['Jalan Antara Blok M & K', 271, 92, 300, 415, null],     // sebelah barat Blok K
+  ['Jalan Timur Blok K',     385, 28, 425, 425, null],      // dari pintu pagar utama ke selatan
 ];
 
 // ------------------------- PAGAR, POKOK, KERETA -------------------------
 const PAGAR = {
   titik: [[8, 28], [1278, 28], [1278, 250], [1180, 706], [8, 706]], // sempadan sekolah
-  pintu: [398, 442],              // pintu pagar utama (x pada sempadan atas)
+  pintu: [[398, 442], [145, 180]], // pintu pagar: [x kiri, x kanan] pada sempadan atas (utama, kedua)
   papanTanda: [300, 22],          // papan tanda sekolah (di luar pagar, tepi jalan)
 };
 const POKOK = [ // [x, y, jenis] jenis: 'k' = pokok kelapa/palma, lain = pokok rendang
@@ -728,7 +730,7 @@ function binaPersekitaran() {
   for (let i = 0; i < t.length; i++) {
     const [ax, ay] = t[i], [bx, by] = t[(i + 1) % t.length];
     let bah = [[0, 1]];
-    if (i === 0) { const u0 = (PAGAR.pintu[0] - ax) / (bx - ax), u1 = (PAGAR.pintu[1] - ax) / (bx - ax); bah = [[0, u0], [u1, 1]]; }
+    if (i === 0) { bah = []; let u = 0; for (const [p0, p1] of [...PAGAR.pintu].sort((m, n) => m[0] - n[0])) { bah.push([u, (p0 - ax) / (bx - ax)]); u = (p1 - ax) / (bx - ax); } bah.push([u, 1]); }
     for (const [u0, u1] of bah) {
       const p0 = new THREE.Vector3(X(ax + (bx - ax) * u0), 0, Z(ay + (by - ay) * u0)), p1 = new THREE.Vector3(X(ax + (bx - ax) * u1), 0, Z(ay + (by - ay) * u1));
       const pj = p0.distanceTo(p1), sud = Math.atan2(-(p1.z - p0.z), p1.x - p0.x), tg = p0.clone().add(p1).multiplyScalar(0.5);
@@ -739,10 +741,12 @@ function binaPersekitaran() {
       for (let s = 0; s <= pj; s += 3) { const p = p0.clone().lerp(p1, s / pj); simpan(g, kCat('#d9c9a8'), kotakG(0.35, 2.1, 0.35, p.x, 1.05, p.z)); }
     }
   }
-  const [g0, g1] = PAGAR.pintu, zg = Z(t[0][1]);
-  for (const gx of [g0, g1]) simpan(g, kCat('#8B3A2E'), kotakG(0.8, 2.9, 0.8, X(gx), 1.45, zg));
-  for (let x = X(g0) + 0.5; x < X(g0) + (g1 - g0) * S * 0.45; x += 0.18) simpan(g, kCat('#2b2b2b'), kotakG(0.04, 1.7, 0.04, x, 0.95, zg - 0.4), false);
-  simpan(g, kCat('#2b2b2b'), kotakG((g1 - g0) * S * 0.45, 0.08, 0.06, X(g0) + (g1 - g0) * S * 0.25, 1.75, zg - 0.4));
+  const zg = Z(t[0][1]);
+  for (const [g0, g1] of PAGAR.pintu) {
+    for (const gx of [g0, g1]) simpan(g, kCat('#8B3A2E'), kotakG(0.8, 2.9, 0.8, X(gx), 1.45, zg));
+    for (let x = X(g0) + 0.5; x < X(g0) + (g1 - g0) * S * 0.45; x += 0.18) simpan(g, kCat('#2b2b2b'), kotakG(0.04, 1.7, 0.04, x, 0.95, zg - 0.4), false);
+    simpan(g, kCat('#2b2b2b'), kotakG((g1 - g0) * S * 0.45, 0.08, 0.06, X(g0) + (g1 - g0) * S * 0.25, 1.75, zg - 0.4));
+  }
   // Papan tanda sekolah
   const [cp, cx2] = kanvasBaru(1024, 256);
   cx2.fillStyle = '#12355B'; cx2.fillRect(0, 0, 1024, 256); cx2.strokeStyle = '#FFD54F'; cx2.lineWidth = 12; cx2.strokeRect(10, 10, 1004, 236);
@@ -773,22 +777,6 @@ function binaSekitar() {
     dind.setColorAt(k, new THREE.Color(warnaD[k % warnaD.length])); bumb.setColorAt(k, new THREE.Color(warnaB[(k * 7) % warnaB.length]));
   });
   for (const m of [dind, bumb]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
-  // Kereta di tempat letak kereta (warna seperti dalam foto)
-  const kereta = [];
-  for (let x = 445; x < 925; x += 27) { kereta.push([x, 52]); if ((x / 27 | 0) % 3) kereta.push([x, 108]); }
-  for (let x = 690; x < 900; x += 27) kereta.push([x, 80]);
-  const badan = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#ffffff', { roughness: 0.35, metalness: 0.4 }), kereta.length);
-  const kabin = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#2a3540', { roughness: 0.15, metalness: 0.6 }), kereta.length);
-  const roda = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#1b1b1b'), kereta.length);
-  const wk = ['#c62828', '#f5f5f5', '#212121', '#9e9e9e', '#b71c1c', '#eceff1', '#1565c0', '#424242', '#c0c0c0'];
-  kereta.forEach(([x, y], k) => {
-    const p = new THREE.Vector3(X(x), 0, Z(y));
-    badan.setMatrixAt(k, new THREE.Matrix4().compose(p.clone().setY(0.62), _q, new THREE.Vector3(1.8, 0.7, 4.3)));
-    kabin.setMatrixAt(k, new THREE.Matrix4().compose(p.clone().setY(1.25), _q, new THREE.Vector3(1.6, 0.6, 2.3)));
-    roda.setMatrixAt(k, new THREE.Matrix4().compose(p.clone().setY(0.3), _q, new THREE.Vector3(1.85, 0.6, 3.4)));
-    badan.setColorAt(k, new THREE.Color(wk[(k * 5) % wk.length]));
-  });
-  for (const m of [badan, kabin, roda]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
   // Pokok rendang & pokok kelapa
   const rendang = POKOK.filter(p => p[2] !== 'k'), kelapa = POKOK.filter(p => p[2] === 'k');
   const daunG = new THREE.IcosahedronGeometry(1, 1);
@@ -833,7 +821,6 @@ function binaJalan([nama, x0, y0, x1, y1, garisan], i) {
     for (const zr of [[0.6, 5.6], [d - 5.6, d - 0.6]]) for (let x = 1; x + 2.5 <= w - 1; x += 2.5) {
       ctx.beginPath(); ctx.moveTo(x * kx, zr[0] * kz); ctx.lineTo(x * kx, zr[1] * kz); ctx.stroke();
     }
-    ctx.setLineDash([1.5 * ppu, 1.5 * ppu]); ctx.beginPath(); ctx.moveTo(c.width / 2, 6.5 * kz); ctx.lineTo(c.width / 2, c.height - 6.5 * kz); ctx.stroke(); ctx.setLineDash([]);
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std('#ffffff', { map: tekstur(c), roughness: 0.92 }));
   m.rotation.x = -Math.PI / 2; m.position.set(X((x0 + x1) / 2), 0.03 + i * 0.006, Z((y0 + y1) / 2)); m.receiveShadow = true;
