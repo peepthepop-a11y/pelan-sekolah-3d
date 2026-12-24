@@ -3,39 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2742">
 <title>Pelan Sekolah 3D SK Taman Sri Pulai</title>
 <link rel="icon" href="data:,">
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #dcebf5; color: #1d2a33; }
+  :root { --navy: #0f2742; --navy2: #17375c; --kuning: #ffc83d; --teks: #1b2733; --kabur: rgba(255,255,255,.86); --bayang: 0 6px 24px rgba(10,25,45,.22); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--teks); background: #cfe3ee; }
   body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-  header { background: #12355b; color: #fff; padding: 6px 8px 6px; flex: 0 0 auto; box-shadow: 0 2px 6px rgba(0,0,0,.25); z-index: 2; }
-  h1 { font-size: 16px; margin: 2px 2px 6px; font-weight: 700; line-height: 1.2; }
-  h1 span { color: #ffd54f; }
-  .baris { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-  #cari { flex: 1 1 150px; min-width: 0; height: 44px; border-radius: 10px; border: 0; padding: 0 12px; font-size: 16px; }
-  button { min-height: 44px; min-width: 44px; border-radius: 10px; border: 0; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 12px; }
-  #aras button { background: #e3edf7; color: #12355b; flex: 1 1 auto; }
-  #aras button.aktif { background: #ffd54f; color: #12355b; box-shadow: inset 0 0 0 2px #fff; }
-  .merah { background: #d32f2f; color: #fff; }
-  .merah.aktif { background: #ff5252; box-shadow: 0 0 0 3px #fff inset; animation: kelip 1.2s infinite; }
-  @keyframes kelip { 50% { background: #b71c1c; } }
-  #pentas { position: relative; flex: 1 1 auto; min-height: 0; }
+  button { font: inherit; cursor: pointer; border: 0; }
+
+  /* ---------- Kepala ---------- */
+  header { background: linear-gradient(135deg, var(--navy), var(--navy2)); color: #fff; padding: 8px 10px 10px; flex: 0 0 auto; z-index: 5; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .jenama { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--kuning); display: grid; place-items: center; flex: 0 0 auto; }
+  .logo svg { width: 22px; height: 22px; }
+  .jenama h1 { margin: 0; font-size: 16px; line-height: 1.15; font-weight: 700; letter-spacing: .2px; }
+  .jenama small { display: block; font-size: 12px; font-weight: 500; color: #b9cde3; }
+  .cari { position: relative; }
+  .cari svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: #6b7c8f; pointer-events: none; }
+  #cari { width: 100%; height: 44px; border-radius: 12px; border: 0; padding: 0 44px 0 40px; font-size: 16px; background: #fff; color: var(--teks); outline: none; }
+  #cari:focus { box-shadow: 0 0 0 3px rgba(255,200,61,.6); }
+  #kosongCari { position: absolute; right: 2px; top: 2px; width: 40px; height: 40px; background: none; color: #6b7c8f; font-size: 22px; }
+  #cadangan { position: absolute; left: 0; right: 0; top: 48px; background: #fff; border-radius: 12px; box-shadow: var(--bayang); overflow: hidden; max-height: 50vh; overflow-y: auto; z-index: 20; }
+  #cadangan button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; background: #fff; text-align: left; color: var(--teks); border-bottom: 1px solid #eef2f6; }
+  #cadangan button:hover, #cadangan button.fokus { background: #f2f6fa; }
+  #cadangan .nama { font-weight: 600; font-size: 15px; }
+  #cadangan .lok { font-size: 12.5px; color: #66778a; }
+  #cadangan .semua { justify-content: center; color: var(--navy2); font-weight: 600; }
+  .titik { width: 12px; height: 12px; border-radius: 4px; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+
+  /* ---------- Pentas 3D ---------- */
+  #pentas { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
   #kanvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #penuh { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,.92); color: #12355b; font-size: 22px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
-  #petua { position: absolute; top: 10px; left: 8px; right: 64px; font-size: 13px; color: #12355b; background: rgba(255,255,255,.8); border-radius: 8px; padding: 6px 8px; transition: opacity .8s; pointer-events: none; }
-  #panel { position: absolute; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 42%; overflow: auto; background: #fff; border-radius: 14px; padding: 12px 56px 12px 14px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
-  #panel h2 { margin: 0 0 4px; font-size: 18px; }
-  #panel p { margin: 4px 0; font-size: 15px; line-height: 1.35; }
-  #panel .kecil { color: #50606c; font-size: 14px; }
-  #panel .jalur { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
-  #panel ul { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
-  #panel li button { background: #f1f5f9; font-weight: 600; font-size: 14px; padding: 0 10px; }
-  #panel .laluan { background: #ffebee; border-left: 4px solid #d32f2f; padding: 6px 8px; border-radius: 6px; }
-  #panel .tindak { margin-top: 8px; }
-  #tutup { position: absolute; top: 6px; right: 6px; background: #eceff1; font-size: 24px; line-height: 1; padding: 0; width: 44px; }
-  #muat { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; color: #12355b; background: #dcebf5; }
+  #lapisLabel { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+  .lbl { pointer-events: auto; cursor: pointer; background: rgba(255,255,255,.93); color: #14212b; border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.22); display: flex; align-items: center; gap: 5px; transform: translateY(-4px); }
+  .lbl i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; }
+  .lblBlok { pointer-events: auto; cursor: pointer; color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 800; letter-spacing: .4px; box-shadow: 0 3px 10px rgba(0,0,0,.3); border: 2px solid #fff; white-space: nowrap; }
+
+  .kaca { background: var(--kabur); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--bayang); }
+  #aras { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; border-radius: 14px; padding: 4px; gap: 2px; z-index: 3; }
+  #aras span { font-size: 11px; font-weight: 700; color: #50606f; padding: 0 6px 0 8px; text-transform: uppercase; letter-spacing: .6px; }
+  #aras button { min-width: 44px; height: 40px; border-radius: 10px; background: transparent; color: var(--navy); font-weight: 700; font-size: 15px; padding: 0 8px; transition: background .2s; }
+  #aras button.aktif { background: var(--navy); color: #fff; }
+  #alat { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
+  #alat button { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: var(--navy); position: relative; transition: background .2s, color .2s; }
+  #alat button svg { width: 22px; height: 22px; }
+  #alat button.aktif { background: var(--navy); color: var(--kuning); }
+  #kompas { position: absolute; left: 10px; bottom: 14px; width: 52px; height: 52px; border-radius: 50%; z-index: 3; display: grid; place-items: center; }
+  #kompas svg { width: 40px; height: 40px; transition: transform .05s linear; }
+  #petunjuk { position: absolute; left: 10px; right: 66px; bottom: 74px; border-radius: 12px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; z-index: 3; }
+  #petunjuk div { display: flex; align-items: center; gap: 5px; }
+  #tip { position: absolute; pointer-events: none; background: rgba(15,39,66,.92); color: #fff; font-size: 13px; padding: 5px 9px; border-radius: 8px; z-index: 6; white-space: nowrap; transform: translate(12px, 12px); }
+  #toast { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); background: rgba(15,39,66,.94); color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 8; transition: opacity .4s; pointer-events: none; max-width: 90%; text-align: center; }
+
+  /* ---------- Kad maklumat (bawah) ---------- */
+  #kad { position: absolute; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 48%; overflow-y: auto; background: #fff; border-radius: 18px; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 7; padding: 14px 14px 12px; animation: naik .25s ease-out; }
+  @keyframes naik { from { transform: translateY(30px); opacity: 0; } }
+  #kad h2 { margin: 0 44px 6px 0; font-size: 19px; line-height: 1.25; }
+  #kad .cip { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  #kad .cip span { background: #eef3f8; border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; color: #2b3e52; display: inline-flex; align-items: center; gap: 6px; }
+  #kad p { margin: 6px 0; font-size: 14.5px; line-height: 1.4; color: #3b4b5b; }
+  #kad h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: #6b7c8f; margin: 12px 0 6px; }
+  #kad .senarai { display: flex; flex-wrap: wrap; gap: 6px; }
+  #kad .senarai button { min-height: 40px; background: #f3f6f9; border-radius: 10px; padding: 0 10px; font-size: 13.5px; font-weight: 600; color: var(--teks); display: inline-flex; align-items: center; gap: 6px; }
+  #kad .tindak { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  #kad .tindak button { flex: 1 1 auto; min-height: 44px; border-radius: 12px; font-weight: 700; font-size: 14px; padding: 0 12px; background: #eef3f8; color: var(--navy); }
+  #kad .tindak button.utama { background: var(--navy); color: #fff; }
+  #tutupKad { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; background: #eef2f6; font-size: 24px; color: #435466; }
+
+  /* ---------- Laci senarai bilik ---------- */
+  #laci { position: absolute; inset: 0; z-index: 9; background: rgba(10,20,35,.35); display: flex; justify-content: flex-end; }
+  #laci .isi { width: min(420px, 100%); height: 100%; background: #fff; display: flex; flex-direction: column; animation: masuk .25s ease-out; }
+  @keyframes masuk { from { transform: translateX(40px); opacity: 0; } }
+  #laci header { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; }
+  #laci header h2 { margin: 0; font-size: 17px; }
+  #laci header button { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: 24px; }
+  #tapis { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px; border-bottom: 1px solid #e8edf2; flex: 0 0 auto; }
+  #tapis button { flex: 0 0 auto; min-height: 36px; border-radius: 999px; padding: 0 12px; background: #eef3f8; font-size: 13px; font-weight: 600; color: #2b3e52; display: inline-flex; align-items: center; gap: 6px; }
+  #tapis button.aktif { background: var(--navy); color: #fff; }
+  #direktori { overflow-y: auto; padding: 4px 12px 20px; flex: 1 1 auto; }
+  #direktori h4 { margin: 14px 0 4px; font-size: 13px; color: var(--navy2); display: flex; align-items: center; gap: 8px; }
+  #direktori h4 b { color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 12px; }
+  #direktori h5 { margin: 8px 0 2px; font-size: 11.5px; color: #7a8a9b; text-transform: uppercase; letter-spacing: .6px; }
+  #direktori button { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 44px; background: none; text-align: left; border-bottom: 1px solid #f0f3f6; font-size: 14.5px; color: var(--teks); padding: 0 4px; }
+  #direktori button small { margin-left: auto; color: #8a99a8; font-size: 12px; }
+
+  #muat { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: linear-gradient(160deg, #0f2742, #1f4c7a); color: #fff; text-align: center; transition: opacity .6s; }
+  #muat .bar { width: 180px; height: 4px; background: rgba(255,255,255,.2); border-radius: 4px; overflow: hidden; margin: 14px auto 0; }
+  #muat .bar i { display: block; height: 100%; width: 40%; background: var(--kuning); border-radius: 4px; animation: gerak 1.1s ease-in-out infinite; }
+  @keyframes gerak { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
   [hidden] { display: none !important; }
+  @media (min-width: 900px) { #kad { left: auto; width: 400px; right: 72px; top: 10px; bottom: auto; max-height: calc(100% - 20px); } #petunjuk { right: auto; max-width: 520px; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -46,22 +105,43 @@
 </head>
 <body>
 <header>
-  <h1>Pelan Sekolah 3D <span>SK Taman Sri Pulai</span></h1>
-  <div class="baris">
-    <input id="cari" type="search" placeholder="Cari: kelas, makmal, tangga, 4 ADIL…" enterkeyhint="search" autocomplete="off" aria-label="Cari bilik">
-    <button id="kecemasan" class="merah">Laluan Kecemasan</button>
+  <div class="jenama">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="#0f2742"><path d="M12 2 1 8v2h22V8L12 2zm-8 10v7H2v3h20v-3h-2v-7h-3v7h-3v-7h-4v7H7v-7H4z"/></svg></div>
+    <h1>Pelan Sekolah 3D <small>SK Taman Sri Pulai · 2027</small></h1>
   </div>
-  <div class="baris" id="aras" role="group" aria-label="Pilih aras"></div>
+  <div class="cari">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="cari" type="text" placeholder="Cari bilik, kelas, makmal, tangga…" enterkeyhint="search" autocomplete="off" aria-label="Cari bilik">
+    <button id="kosongCari" aria-label="Kosongkan carian" hidden>×</button>
+    <div id="cadangan" hidden></div>
+  </div>
 </header>
 <main id="pentas">
   <canvas id="kanvas" aria-label="Model 3D sekolah"></canvas>
-  <button id="penuh" title="Paparan penuh" aria-label="Paparan penuh">⤢</button>
-  <div id="petua">Seret untuk pusing · Cubit untuk zum · Dua jari untuk alih · Tekan bilik untuk maklumat</div>
-  <section id="panel" hidden aria-live="polite">
-    <button id="tutup" aria-label="Tutup">×</button>
-    <div id="isi"></div>
-  </section>
-  <div id="muat">Memuatkan model 3D…</div>
+  <div id="lapisLabel"></div>
+  <div id="aras" class="kaca" role="group" aria-label="Pilih aras"><span>Aras</span></div>
+  <div id="alat">
+    <button class="kaca" id="bPenuh" title="Paparan penuh" aria-label="Paparan penuh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="kaca" id="bAtas" title="Pandangan atas" aria-label="Pandangan atas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4" opacity=".5"/></svg></button>
+    <button class="kaca" id="bLeraian" title="Leraian aras" aria-label="Leraian aras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z"/></svg></button>
+    <button class="kaca aktif" id="bLabel" title="Label bilik" aria-label="Label bilik"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg></button>
+    <button class="kaca" id="bWarna" title="Warna kategori" aria-label="Warna kategori"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg></button>
+    <button class="kaca" id="bLawatan" title="Lawatan automatik" aria-label="Lawatan automatik"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+    <button class="kaca" id="bSenarai" title="Senarai bilik" aria-label="Senarai bilik"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
+  </div>
+  <button id="kompas" class="kaca" title="Pandangan hadapan" aria-label="Pandangan hadapan (utara)"><svg viewBox="0 0 40 40"><path d="M20 3l5 17h-10z" fill="#d32f2f"/><path d="M20 37l-5-17h10z" fill="#90a4ae"/><text x="20" y="14.5" text-anchor="middle" font-size="7" font-weight="800" fill="#fff" font-family="system-ui">U</text></svg></button>
+  <div id="petunjuk" class="kaca" hidden></div>
+  <div id="tip" hidden></div>
+  <div id="toast" hidden></div>
+  <section id="kad" hidden aria-live="polite"><button id="tutupKad" aria-label="Tutup">×</button><div id="isiKad"></div></section>
+  <div id="laci" hidden>
+    <div class="isi">
+      <header><h2>Senarai Bilik</h2><button id="tutupLaci" aria-label="Tutup senarai">×</button></header>
+      <div id="tapis"></div>
+      <div id="direktori"></div>
+    </div>
+  </div>
+  <div id="muat"><div><div style="font-size:20px;font-weight:700">Pelan Sekolah 3D</div><div style="opacity:.8;margin-top:4px">SK Taman Sri Pulai</div><div class="bar"><i></i></div></div></div>
 </main>
 <script type="module" src="pelan3d.js"></script>
 </body>
