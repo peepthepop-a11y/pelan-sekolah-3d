@@ -1187,7 +1187,17 @@ function susunLabel() {
     _v.setFromMatrixPosition(l.matrixWorld).project(camera);
     const x = (_v.x + 1) / 2 * w, y = (1 - _v.y) / 2 * h, lw = l.userData.w / 2 + 2, lh = l.userData.h / 2 + 2;
     const r = [x - lw, y - lh, x + lw, y + lh];
-    const ok = _v.z < 1 && !letak.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+    const tindih = q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1];
+    if (labelBlok.includes(l)) {
+      // label blok sentiasa dipapar: jauhi tepi skrin & butang di kanan, jika bertindih anjak ke atas
+      let geser = 0;
+      if (_v.z < 1 && x > -0.4 * w && x < 1.4 * w) geser = Math.min(Math.max(x, lw + 6), w - 62 - lw) - x;
+      r[0] += geser; r[2] += geser; el.style.marginLeft = geser + 'px';
+      let anjak = 0;
+      while (letak.some(tindih) && anjak < 6 * lh) { r[1] -= 2 * lh; r[3] -= 2 * lh; anjak += 2 * lh; }
+      el.style.marginTop = -anjak + 'px'; el.style.visibility = 'visible'; letak.push(r); continue;
+    }
+    const ok = _v.z < 1 && !letak.some(tindih);
     el.style.visibility = ok ? 'visible' : 'hidden';
     if (ok) letak.push(r);
   }
