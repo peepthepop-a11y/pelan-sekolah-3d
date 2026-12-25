@@ -26,7 +26,8 @@ const LEBAR_KORIDOR = 25;     // lebar koridor (piksel pelan)
 // warna    : warna sebenar bangunan dari foto (dinding, tiang, bumbung,
 //            tembok koridor ikut aras [aras1, aras2, ...])
 // sepanduk : tulisan pada tembok koridor (ikut aras), setiap cebisan [teks, warna]
-// tanggaLuar : tangga di luar jalur bilik [nama, x0, y0, x1, y1]
+// tanggaLuar : tangga di luar jalur bilik [nama, x0, y0, x1, y1, pintu]
+//            pintu (pilihan): 'timur' / 'barat' = masuk dari sisi itu; tiada = masuk dari koridor
 // aras     : senarai bilik setiap aras, dari Aras 1 (bawah) ke atas.
 //            Setiap bilik: [nama, x kiri, x kanan]
 //            Pilihan: [nama, x0, x1, d0, d1] — d0..d1 = bahagian kedalaman bilik
@@ -89,7 +90,7 @@ const BLOK = [
   },
   {
     nama: 'Blok C', y: [460, 540], koridor: -1, tanda: '#2E7D32',
-    tanggaLuar: [['Tangga 2 (dekat Laluan)', 875, 402, 907, 435]],
+    tanggaLuar: [['Tangga 2 (dekat Laluan)', 875, 402, 907, 435, 'timur']], // pintu masuk dari Laluan (timur)
     warna: { dinding: '#F6C9B6', tiang: '#E58F86', bumbung: '#6E9FC2', tembok: ['#F6C9B6', '#F2AE9E', '#F2AE9E'] },
     aras: [
       [ // Aras 1
@@ -556,7 +557,7 @@ function binaBlok(asal) {
 
   const bukaan = JEJANTAS.filter(j => !menegak && j.x1 > xMin && j.x0 < xMax &&
     ((kor < 0 && Math.abs(j.y1 - ky0) < 3) || (kor > 0 && Math.abs(j.y0 - ky1) < 3))).map(j => [j.x0, j.x1]);
-  for (const [, x0, , x1] of blok.tanggaLuar || []) bukaan.push([x0, x1]);
+  for (const [, x0, , x1, , pintu] of blok.tanggaLuar || []) if (!pintu) bukaan.push([x0, x1]);
 
   blok.aras.forEach((senarai, i) => {
     const a = i + 1, g = kumpAras[a], y0 = i * H;
@@ -585,14 +586,21 @@ function binaBlok(asal) {
       daftarBilik(info, kotak, a, g);
     }
     // tangga luar (bersambung ke koridor)
-    if (!menegak) for (const [nama, tx0, ty0, tx1, ty1] of blok.tanggaLuar || []) {
+    if (!menegak) for (const [nama, tx0, ty0, tx1, ty1, pintu] of blok.tanggaLuar || []) {
       const info = infoBilik(nama, asal.nama, a);
       const w = (tx1 - tx0) * S, d = (ty1 - ty0) * S, cx = X((tx0 + tx1) / 2), cz = Z((ty0 + ty1) / 2), yc = y0 + 0.1 + hDin / 2;
-      const gl = warnakan(kotakG(w, 0.2, d, cx, y0, cz), '#bdb7ab', info.warnaKat[0]);
+      // lantai (dipanjangkan sedikit ke sisi pintu supaya bersambung dengan laluan)
+      const lx0 = X(tx0) - (pintu === 'barat' ? 0.3 : 0), lx1 = X(tx1) + (pintu === 'timur' ? 0.3 : 0);
+      const gl = warnakan(kotakG(lx1 - lx0, 0.2, d, (lx0 + lx1) / 2, y0, cz), '#bdb7ab', info.warnaKat[0]);
       lantaiG(a, gl); tandaG(a, gl, B_TANGGA); simpan(g, 'lantai', gl);
-      simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx0) + 0.075, yc, cz))); simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx1) - 0.075, yc, cz)));
+      if (pintu !== 'barat') simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx0) + 0.075, yc, cz)));
+      if (pintu !== 'timur') simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx1) - 0.075, yc, cz)));
       simpan(g, mFasad, halangG(a, kotakG(w, hDin, 0.15, cx, yc, Z(ty0) + 0.075, null, MOD_TINGKAP)));
-      anakTangga(g, cx, y0, cz, w, d, null);
+      if (pintu) simpan(g, mFasad, halangG(a, kotakG(w, hDin, 0.15, cx, yc, Z(ty1) - 0.075, null, MOD_TINGKAP)));
+      if (pintu) { // anak tangga bermula di sisi pintu dan naik menjauhi pintu
+        const Tt = new THREE.Matrix4().makeRotationY(pintu === 'timur' ? Math.PI / 2 : -Math.PI / 2).setPosition(cx, 0, cz);
+        anakTangga(g, 0, y0, 0, d, w, Tt);
+      } else anakTangga(g, cx, y0, cz, w, d, null);
       daftarBilik(info, new THREE.Box3(new THREE.Vector3(X(tx0), y0, Z(ty0)), new THREE.Vector3(X(tx1), y0 + H - 0.1, Z(ty1))), a, g);
       if (a === nAras) {
         simpan(kumpBumbung, 'siling', kotakG(w, 0.2, d, cx, nAras * H, cz));
@@ -738,7 +746,15 @@ function binaJejantas(j) {
   for (const a of j.aras) {
     const g = kumpAras[a], y0 = (a - 1) * H;
     simpan(g, 'koridor', lantaiG(a, kotakG(w, 0.2, d, cx, y0, cz, null, 2.5, 2.5)));
-    if (a > 1) for (const sx of [-1, 1]) simpan(g, kCat('#F5C66A'), halangG(a, kotakG(0.2, 1.05, d, cx + sx * (w / 2 - 0.1), y0 + 0.62, cz)));
+    if (a > 1) for (const sx of [-1, 1]) {
+      // potong tembok di tempat tangga luar yang pintunya menghadap jejantas
+      const xs = sx < 0 ? j.x0 : j.x1, potong = [[j.y0, j.y1]];
+      for (const B of BLOK) for (const [, tx0, ty0, tx1, ty1, pintu] of B.tanggaLuar || []) {
+        if (!((sx < 0 && pintu === 'timur' && Math.abs(tx1 - xs) < 4) || (sx > 0 && pintu === 'barat' && Math.abs(tx0 - xs) < 4))) continue;
+        for (let k = potong.length - 1; k >= 0; k--) { const [p0, p1] = potong[k]; if (ty1 <= p0 || ty0 >= p1) continue; potong.splice(k, 1, ...[[p0, ty0], [ty1, p1]].filter(([u, v]) => v - u > 1)); }
+      }
+      for (const [p0, p1] of potong) simpan(g, kCat('#F5C66A'), halangG(a, kotakG(0.2, 1.05, (p1 - p0) * S, cx + sx * (w / 2 - 0.1), y0 + 0.62, Z((p0 + p1) / 2))));
+    }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) simpan(g, kCat('#E08C7A'), halangG(a, kotakG(0.3, H, 0.3, cx + sx * (w / 2 - 0.15), y0 + H / 2, cz + sz * (d / 2 - 0.15))));
   }
   const top = Math.max(...j.aras) * H;
@@ -1380,7 +1396,8 @@ function kemasLokasi(paksa) {
   if (b) teks = b.nama + (b.lain ? '' : ` · ${b.blok}, Aras ${a}`);
   else {
     const bl = BLOK.find(B => B._kotak && x >= B._kotak.min.x && x <= B._kotak.max.x && z >= B._kotak.min.z && z <= B._kotak.max.z && a <= B._nAras);
-    teks = bl ? `Koridor ${bl.nama} · Aras ${a}` : 'Kawasan sekolah';
+    const jj = JEJANTAS.find(J => J.aras.includes(a) && x >= X(J.x0) && x <= X(J.x1) && z >= Z(J.y0) && z <= Z(J.y1));
+    teks = jj ? `${jj.nama} · Aras ${a}` : bl ? `Koridor ${bl.nama} · Aras ${a}` : 'Kawasan sekolah';
   }
   $('lokasi').textContent = teks;
   const diTangga = bitDi(a, x, z, B_TANGGA);
