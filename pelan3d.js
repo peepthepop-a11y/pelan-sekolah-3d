@@ -573,7 +573,7 @@ function binaBlok(asal) {
         const yc = y0 + 0.1 + hDin / 2, dalam = -kor;
         const depanLuar = d0 === 0, belakangLuar = d1 === 1;
         if (info.kat !== 'tangga') dindingPintu(g, a, depanLuar ? mFasad : mCat, X(x0), X(x1), zDepan + dalam * 0.075, y0 + 0.1, hDin,
-          [X(x0) + 0.9, ...(w > 6.5 ? [X(x1) - 0.9] : [])], 1.0, depanLuar ? MOD_TINGKAP : 0, T, dalam, mCat);
+          [X(x0) + 0.9, ...(w > 6.5 ? [X(x1) - 0.9] : [])], 1.0, depanLuar ? MOD_TINGKAP : 0, T, dalam, mCat, nama, info.warnaKat[0]);
         if (belakangLuar) simpan(g, mFasad, halangG(a, kotakG(w, hDin, 0.15, cx, yc, zBelakang - dalam * 0.075, T, MOD_TINGKAP)));
         simpan(g, mCat, halangG(a, kotakG(0.12, hDin, d, X(x0) + 0.06, yc, cz, T)));
         simpan(g, mCat, halangG(a, kotakG(0.12, hDin, d, X(x1) - 0.06, yc, cz, T)));
@@ -655,7 +655,58 @@ function binaBlok(asal) {
 }
 
 // Dinding dengan bukaan pintu (daun pintu terbuka ke dalam)
-function dindingPintu(g, a, mat, xa, xb, z, yb, h, pintuX, lebar, uv, T, dalam, matAtas) {
+// Papan tanda nama bilik di atas pintu (dikumpul ke dalam satu atlas tekstur)
+const papanTanda = [];
+function tambahPapan(g, nama, warna, x, y, z, dalam, T) {
+  // papan rata di atas pintu
+  const rata = new THREE.PlaneGeometry(1.6, 0.4);
+  if (dalam > 0) rata.rotateY(Math.PI);
+  rata.translate(x, y, z);
+  // papan dua muka yang menonjol ke koridor (boleh dibaca dari hujung koridor)
+  const geos = [rata];
+  for (const s of [1, -1]) {
+    const pp = new THREE.PlaneGeometry(1.2, 0.3); pp.rotateY(s * Math.PI / 2);
+    pp.translate(x - 0.62 + s * 0.012, y + 0.12, z - dalam * 0.72); geos.push(pp);
+  }
+  const besi = kotakG(0.03, 0.03, 1.4, x - 0.62, y + 0.29, z - dalam * 0.72, null);
+  if (T) { geos.forEach(q => q.applyMatrix4(T)); besi.applyMatrix4(T); }
+  simpan(g, 'kaki', besi, false);
+  papanTanda.push({ g, nama, warna, geos });
+}
+function binaPapanTanda() {
+  const lajur = 8, cw = 512, ch = 128, baris = Math.ceil(papanTanda.length / lajur);
+  const [c, ctx] = kanvasBaru(cw * lajur, Math.min(4096, ch * baris));
+  papanTanda.forEach(({ nama, warna }, i) => {
+    const x = (i % lajur) * cw, y = Math.floor(i / lajur) * ch;
+    ctx.fillStyle = '#12355B'; ctx.fillRect(x, y, cw, ch);
+    ctx.fillStyle = warna; ctx.fillRect(x, y, 22, ch);
+    ctx.strokeStyle = '#d9b44a'; ctx.lineWidth = 4; ctx.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const teks = nama.toUpperCase(), lebar = cw - 60;
+    let f = 62; ctx.font = `800 ${f}px system-ui, sans-serif`;
+    while (ctx.measureText(teks).width > lebar && f > 34) { f -= 2; ctx.font = `800 ${f}px system-ui, sans-serif`; }
+    if (ctx.measureText(teks).width <= lebar) ctx.fillText(teks, x + cw / 2 + 10, y + ch / 2 + 2);
+    else { // dua baris
+      const k = teks.split(' '); let l1 = '', l2 = '';
+      for (const w of k) { if (!l2 && ctx.measureText((l1 + ' ' + w).trim()).width < lebar * 1.05) l1 = (l1 + ' ' + w).trim(); else l2 = (l2 + ' ' + w).trim(); }
+      f = 46; ctx.font = `800 ${f}px system-ui, sans-serif`;
+      while (Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) > lebar && f > 20) { f -= 2; ctx.font = `800 ${f}px system-ui, sans-serif`; }
+      ctx.fillText(l1, x + cw / 2 + 10, y + ch * 0.3 + 2); ctx.fillText(l2, x + cw / 2 + 10, y + ch * 0.72 + 2);
+    }
+  });
+  const t = tekstur(c); t.flipY = true;
+  MAT.papan = new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35, roughness: 0.6 });
+  papanTanda.forEach(({ g, geos }, i) => {
+    const u0 = (i % lajur) / lajur, u1 = u0 + 1 / lajur, v1 = 1 - Math.floor(i / lajur) * ch / c.height, v0 = v1 - ch / c.height;
+    for (const geo of geos) {
+      const uv = geo.attributes.uv; // susunan PlaneGeometry: kiri-atas, kanan-atas, kiri-bawah, kanan-bawah
+      uv.setXY(0, u0, v1); uv.setXY(1, u1, v1); uv.setXY(2, u0, v0); uv.setXY(3, u1, v0);
+      simpan(g, 'papan', geo, false);
+    }
+  });
+}
+
+function dindingPintu(g, a, mat, xa, xb, z, yb, h, pintuX, lebar, uv, T, dalam, matAtas, nama, warna) {
   const yc = yb + h / 2, tP = 2.15;
   const bukaan = pintuX.map(px => [px - lebar / 2, px + lebar / 2]).sort((p, q) => p[0] - q[0]);
   let u = xa;
@@ -668,6 +719,7 @@ function dindingPintu(g, a, mat, xa, xb, z, yb, h, pintuX, lebar, uv, T, dalam, 
     simpan(g, kCat('#4a3a2c'), kotakG(lebar + 0.1, 0.08, 0.2, (g0 + g1) / 2, yb + tP + 0.04, z, T));
     simpan(g, 'pintu', halangG(a, kotakG(0.05, tP, lebar - 0.05, g0 + 0.05, yb + tP / 2, z + dalam * (0.075 + (lebar - 0.05) / 2), T)));
   }
+  if (nama && h > tP + 0.45) tambahPapan(g, nama, warna || '#90a4ae', Math.min(Math.max(pintuX[0], xa + 0.9), xb - 0.9), yb + tP + 0.32, z - dalam * 0.1, dalam, T);
 }
 
 function anakTangga(g, cx, y0, cz, w, d, T) {
@@ -733,8 +785,8 @@ function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, b
   } else {
     const mF = kFasad(dinding), yc = tinggi / 2 + 0.05;
     simpan(g, 'lantai', lantaiG(1, warnakan(kotakG(w, 0.12, d, cx, 0.06, cz), warnaLantai(nama, info.kat), info.warnaKat[0])));
-    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y0) + 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, 1, kCat(dinding));
-    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y1) - 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, -1, kCat(dinding));
+    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y0) + 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, 1, kCat(dinding), nama, info.warnaKat[0]);
+    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y1) - 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, -1, kCat(dinding), nama, info.warnaKat[0]);
     simpan(g, mF, halangG(1, kotakG(0.15, tinggi, d, X(x0) + 0.075, yc, cz, null, MOD_TINGKAP)));
     simpan(g, mF, halangG(1, kotakG(0.15, tinggi, d, X(x1) - 0.075, yc, cz, null, MOD_TINGKAP)));
     isiBilik(1, nama, info.kat, X(x0) + 0.2, X(x1) - 0.2, Z(y0) + 0.2, Z(y1) - 0.2, 0, null);
@@ -891,6 +943,7 @@ BLOK.forEach(binaBlok);
 JEJANTAS.forEach(binaJejantas);
 LAIN.forEach(binaLain);
 JALAN.forEach(binaJalan);
+binaPapanTanda();
 gabungSemua();
 binaPerabot();
 binaSekitar();
@@ -1546,4 +1599,4 @@ const muat = $('muat'); muat.style.opacity = 0; setTimeout(() => muat.remove(), 
 requestAnimationFrame(gelung);
 
 // Untuk ujian automatik (tidak menjejaskan pengguna)
-window.__pelan = { bilik, cari, setAras, setLeraian, setWarna, pilih, paparBlok, camera, controls, renderer, scene, jalan, masukJalan, keluarJalan, tukarAras, kekunci, togolKamera, petaAras, boleh, sel, PG };
+window.__pelan = { papanTanda, bilik, cari, setAras, setLeraian, setWarna, pilih, paparBlok, camera, controls, renderer, scene, jalan, masukJalan, keluarJalan, tukarAras, kekunci, togolKamera, petaAras, boleh, sel, PG };
