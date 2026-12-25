@@ -153,13 +153,14 @@ const JEJANTAS = [
 
 // ------------------------- BANGUNAN & KAWASAN LAIN ---------------------
 // [nama, x0, y0, x1, y1, tinggi, warna dinding, warna bumbung, jenis, blok]
-// jenis: 'bangunan' (bumbung pelana), 'dewan' (bumbung limas), 'pondok'
+// jenis: 'bangunan' (bumbung pelana), 'dewan' (bumbung limas), 'dewan-terbuka' (bumbung tinggi
+//        bertiang + pentas; pilihan { pentas: 'barat'|'timur', tulisan }), 'pondok'
 //        (tiang + bumbung tanpa dinding), 'laluan' (laluan berbumbung),
 //        'pentas' (pentas + tiang bendera), 'kawasan' (lantai), 'padang' (rumput)
 const LAIN = [
   ['Padang Serbaguna',             15, 110, 150, 430, 0, '#6DB35A', null, 'padang'],
   ['Tempat Letak Kereta',         432,  42, 935, 118, 0, '#5E6266', null, 'kawasan'],
-  ['Dewan Sinergi',               600, 232, 905, 268, 4.2, '#d9d4c8', '#5F8FB8', 'pondok'],
+  ['Dewan Sinergi',               600, 232, 905, 279, 7.5, '#d9d4c8', '#5F8FB8', 'dewan-terbuka', null, { pentas: 'barat', tulisan: 'DEWAN SINERGI' }],
   ['Ruang RMT',                   945, 232, 1143, 285, 3.4, '#d9d4c8', '#5F8FB8', 'pondok'],
   ['Pondok Jaga',                 323,  42, 395,  72, 3.0, '#F3E3C3', '#B8473F', 'bangunan', 'F'],
   ['Astaka',                       15,  42, 120,  72, 3.5, '#E8E0D0', '#4F86BF', 'pondok'],
@@ -746,7 +747,7 @@ function binaJejantas(j) {
 }
 
 // ------------------------- BANGUNAN LAIN ------------------------------
-function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, blok]) {
+function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, blok, opsi = {}]) {
   const w = (x1 - x0) * S, d = (y1 - y0) * S, cx = X((x0 + x1) / 2), cz = Z((y0 + y1) / 2), g = kumpAras[1];
   const info = infoBilik(nama, blok ? 'Blok ' + blok : '', 1, { lain: true });
   const kotak = new THREE.Box3(new THREE.Vector3(X(x0), 0, Z(y0)), new THREE.Vector3(X(x1), Math.max(tinggi, 0.3), Z(y1)));
@@ -775,6 +776,49 @@ function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, b
     }
     const m = new THREE.Mesh(geomBumbung(w + 0.6, d + 0.6, jenis === 'pondok' ? Math.min(2.4, Math.min(w, d) * 0.3) : 0.6, jenis === 'pondok'), MAT[kZink(warnaBumbung)]);
     m.position.set(cx, tinggi, cz); m.castShadow = true; m.receiveShadow = true; kumpBumbung.add(m);
+  } else if (jenis === 'dewan-terbuka') {
+    // lantai simen licin
+    simpan(g, kCat('#c9c4b8'), kotakG(w, 0.12, d, cx, 0.06, cz));
+    // tiang keluli & kekuda bumbung
+    const nx = Math.max(2, Math.round(w / 6));
+    for (let i = 0; i <= nx; i++) {
+      const x = X(x0) + 0.3 + i * (w - 0.6) / nx;
+      for (const z of [Z(y0) + 0.3, Z(y1) - 0.3]) simpan(g, kCat('#7d8790'), halangG(1, kotakG(0.28, tinggi, 0.28, x, tinggi / 2, z)));
+      simpan(kumpBumbung, kCat('#7d8790'), kotakG(0.18, 0.35, d, x, tinggi - 0.18, cz));
+    }
+    simpan(kumpBumbung, kCat('#7d8790'), kotakG(w, 0.25, 0.2, cx, tinggi - 0.12, Z(y0) + 0.3));
+    simpan(kumpBumbung, kCat('#7d8790'), kotakG(w, 0.25, 0.2, cx, tinggi - 0.12, Z(y1) - 0.3));
+    const m = new THREE.Mesh(geomBumbung(w + 1.6, d + 1.6, 1.6, false), MAT[kZink(warnaBumbung)]);
+    m.position.set(cx, tinggi, cz); m.castShadow = true; m.receiveShadow = true; kumpBumbung.add(m);
+    // pentas
+    const timur = opsi.pentas === 'timur', pd = 6, tp = 1.0, arah = timur ? -1 : 1;
+    const xb = timur ? X(x1) : X(x0), px = xb + arah * pd / 2, pw = d - 0.8;
+    simpan(g, kCat('#5a2a22'), halangG(1, kotakG(pd, tp - 0.08, pw, px, (tp - 0.08) / 2, cz)));
+    simpan(g, kCat('#9a6b42'), kotakG(pd, 0.08, pw, px, tp - 0.04, cz));
+    for (let k = 0; k < 3; k++) simpan(g, kCat('#8d6440'), halangG(1, kotakG(0.35, (k + 1) * tp / 4, 2.4, xb + arah * (pd + 0.175 + (2 - k) * 0.35), (k + 1) * tp / 8, cz)));
+    // dinding latar pentas dengan tulisan
+    // kanvas ikut nisbah latar (lebar pw x tinggi 3.6); tulisan dalam bahagian tengah (tidak ditutup tirai)
+    const cw = Math.round(220 * pw), chh = Math.round(220 * 3.6), [c, ctx] = kanvasBaru(cw, chh);
+    ctx.fillStyle = '#123a6b'; ctx.fillRect(0, 0, cw, chh);
+    const baris = (opsi.tulisan || nama.toUpperCase()).split(' '), ruang = cw - 2 * 220 * 0.5;
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let f = 150; ctx.font = `800 ${f}px system-ui, sans-serif`;
+    while (Math.max(...baris.map(t => ctx.measureText(t).width)) > ruang * 0.92 && f > 40) { f -= 6; ctx.font = `800 ${f}px system-ui, sans-serif`; }
+    baris.forEach((t, i) => ctx.fillText(t, cw / 2, chh * 0.3 + i * f * 1.05));
+    const yb = chh * 0.3 + baris.length * f * 1.05 + 10;
+    ctx.fillStyle = '#ffc83d'; ctx.fillRect(cw * 0.2, yb, cw * 0.6, 10);
+    let f2 = 52; ctx.font = `700 ${f2}px system-ui, sans-serif`;
+    while (ctx.measureText(NAMA_SEKOLAH.toUpperCase()).width > ruang * 0.92 && f2 > 20) { f2 -= 2; ctx.font = `700 ${f2}px system-ui, sans-serif`; }
+    ctx.fillText(NAMA_SEKOLAH.toUpperCase(), cw / 2, yb + 30 + f2 / 2);
+    const tm = std('#ffffff', { map: tekstur(c) }), bm = MAT[kCat('#123a6b')];
+    const latar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.6, pw), [timur ? bm : tm, timur ? tm : bm, bm, bm, bm, bm]);
+    latar.position.set(xb + arah * 0.1, tp + 1.8, cz); latar.castShadow = true; g.add(latar);
+    // tirai merah di tepi pentas
+    for (const sz of [-1, 1]) simpan(g, kCat('#a3242e'), kotakG(0.3, 3.7, 0.45, xb + arah * 0.45, tp + 1.85, cz + sz * (pw / 2 - 0.22)));
+    // pembesar suara
+    for (const sz of [-1, 1]) simpan(g, kCat('#1b1b1b'), halangG(1, kotakG(0.5, 1.1, 0.5, xb + arah * (pd - 0.4), tp + 0.55, cz + sz * (pw / 2 - 0.4))));
+    // rostrum
+    simpan(g, kCat('#6b4428'), kotakG(0.6, 1.1, 0.8, xb + arah * (pd - 1.5), tp + 0.55, cz));
   } else if (jenis === 'pentas') {
     simpan(g, kCat('#2E9E4F'), halangG(1, kotakG(w, tinggi, d, cx, tinggi / 2, cz)));
     simpan(g, kCat('#f2f2f2'), kotakG(w - 0.2, 0.06, d - 0.2, cx, tinggi + 0.03, cz));
