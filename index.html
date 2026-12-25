@@ -94,6 +94,22 @@
   #muat .bar i { display: block; height: 100%; width: 40%; background: var(--kuning); border-radius: 4px; animation: gerak 1.1s ease-in-out infinite; }
   @keyframes gerak { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
   [hidden] { display: none !important; }
+  /* ---------- Mod jalan-jalan ---------- */
+  #bJalan { position: absolute; right: 10px; bottom: 14px; z-index: 3; height: 50px; border-radius: 25px; padding: 0 18px 0 12px; display: flex; align-items: center; gap: 8px; background: var(--kuning); color: var(--navy); font-weight: 800; font-size: 15px; box-shadow: var(--bayang); }
+  #bJalan svg { width: 26px; height: 26px; }
+  body.modJalan #aras, body.modJalan #alat, body.modJalan #kompas, body.modJalan #petunjuk, body.modJalan #bJalan, body.modJalan #lapisLabel { display: none !important; }
+  #hudJalan { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  #hudJalan > * { pointer-events: auto; }
+  #petaMini { position: absolute; left: 10px; top: 10px; width: 156px; height: 87px; border-radius: 12px; border: 2px solid rgba(255,255,255,.9); background: rgba(178,200,168,.85); box-shadow: var(--bayang); }
+  #lokasi { position: absolute; right: 10px; top: 10px; max-width: calc(100% - 186px); border-radius: 12px; padding: 8px 11px; font-size: 13.5px; font-weight: 700; color: var(--navy); line-height: 1.25; }
+  #joystik { position: absolute; left: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(15,39,66,.28); border: 2px solid rgba(255,255,255,.75); touch-action: none; display: grid; place-items: center; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  #joystik div { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.95); box-shadow: 0 3px 10px rgba(0,0,0,.3); pointer-events: none; }
+  #butangJalan { position: absolute; right: 10px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  #butangJalan button { min-height: 46px; min-width: 120px; border-radius: 14px; padding: 6px 14px; font-weight: 700; font-size: 14px; color: var(--navy); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+  #butangJalan button small { font-weight: 500; font-size: 11px; color: #5a6b7c; }
+  #butangJalan .tangga { background: var(--kuning); }
+  #jKeluar { background: var(--navy) !important; color: #fff !important; }
+  #pudar { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .28s; z-index: 6; }
   @media (min-width: 900px) { #kad { left: auto; width: 400px; right: 72px; top: 10px; bottom: auto; max-height: calc(100% - 20px); } #petunjuk { right: auto; max-width: 520px; } }
 </style>
 <script type="importmap">
@@ -133,6 +149,19 @@
   <div id="petunjuk" class="kaca" hidden></div>
   <div id="tip" hidden></div>
   <div id="toast" hidden></div>
+  <button id="bJalan" aria-label="Jalan-jalan dalam kawasan sekolah"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="13.5" cy="4" r="2"/><path d="M10.5 8.5 7 10.3V14h2v-2.4l1.4-.7L9 21h2.1l1.2-5.3 2.2 2.3V21h2v-4.2l-2.3-2.4.7-3.3c.9 1.1 2.3 1.9 3.9 1.9v-2c-1.4 0-2.6-.8-3.2-1.9l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5 0-.8.1z"/></svg>Jalan-jalan</button>
+  <div id="hudJalan" hidden>
+    <canvas id="petaMini" width="262" height="146" aria-label="Peta mini"></canvas>
+    <div id="lokasi" class="kaca">Kawasan sekolah</div>
+    <div id="joystik" aria-label="Kayu bedik untuk berjalan"><div></div></div>
+    <div id="butangJalan">
+      <button id="jNaik" class="kaca tangga" hidden>▲ Naik tangga</button>
+      <button id="jTurun" class="kaca tangga" hidden>▼ Turun tangga</button>
+      <button id="jKamera" class="kaca"></button>
+      <button id="jKeluar" class="kaca">Keluar</button>
+    </div>
+  </div>
+  <div id="pudar"></div>
   <section id="kad" hidden aria-live="polite"><button id="tutupKad" aria-label="Tutup">×</button><div id="isiKad"></div></section>
   <div id="laci" hidden>
     <div class="isi">

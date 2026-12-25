@@ -248,6 +248,22 @@ const ARAS_MAKS = Math.max(...BLOK.map(b => b.aras.length));
 const K_MAYA = 1000; // blok menegak dibina sebagai blok mendatar "maya" lalu diputar 90°
 const telefon = matchMedia('(pointer: coarse)').matches;
 
+// ------------------------- PETA PERLANGGARAN (mod jalan-jalan) ---------
+// Grid 2D setiap aras: lantai (boleh dipijak), halang (dinding/tiang/pagar), tangga.
+const PG = { s: 0.2, x0: -68, z0: -46, nx: 680, nz: 420 };
+const B_LANTAI = 1, B_HALANG = 2, B_TANGGA = 4;
+const petaAras = [];
+for (let a = 1; a <= ARAS_MAKS; a++) petaAras[a] = new Uint8Array(PG.nx * PG.nz);
+function tandaKotakXZ(a, x0, z0, x1, z1, bit) {
+  const p = petaAras[a]; if (!p) return;
+  const i0 = Math.max(0, Math.floor((x0 - PG.x0) / PG.s)), i1 = Math.min(PG.nx - 1, Math.ceil((x1 - PG.x0) / PG.s) - 1);
+  const k0 = Math.max(0, Math.floor((z0 - PG.z0) / PG.s)), k1 = Math.min(PG.nz - 1, Math.ceil((z1 - PG.z0) / PG.s) - 1);
+  for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) p[k * PG.nx + i] |= bit;
+}
+function tandaG(a, geom, bit) { geom.computeBoundingBox(); const b = geom.boundingBox; tandaKotakXZ(a, b.min.x, b.min.z, b.max.x, b.max.z, bit); return geom; }
+const halangG = (a, g) => tandaG(a, g, B_HALANG), lantaiG = (a, g) => tandaG(a, g, B_LANTAI);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 // ------------------------- PENYAMPAI & ADEGAN -------------------------
 const kanvas = document.getElementById('kanvas');
 const pentas = document.getElementById('pentas');
@@ -444,6 +460,7 @@ function geomBumbung(w, d, tinggi, hip) {
 const PERABOT_BAHAN = {
   meja: '#c9a676', kerusi: '#3c6db0', papan: '#2c5a3a', almari: '#8a6a48', putih: '#e6e6e2',
   petak: '#9fb6c3', pentas: '#7a5230', kotak: '#b08b5a', sofa: '#6b4f9e', hijau: '#3f8f5a',
+  lampu: '#ffffff', kipas: '#5d6166', besi: '#8a8f94',
 };
 const perabot = {}; // kunci `${aras}|${jenis}` → Matrix4[]
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -479,6 +496,14 @@ function isiBilik(a, nama, kat, x0, x1, z0, z1, y0, T) {
     for (let x = x0 + 1.4; x < x1 - 1.0; x += 2.4) for (let z = z0 + 1.4; z < z1 - 1.0; z += 2.2) { P('meja', x, z, 1.4, 0.75, 0.7); P('kerusi', x, z + 0.65, 0.45, 0.5, 0.45); }
     P('almari', x1 - 0.35, cz, 0.45, 1.9, Math.min(2, d - 1));
   } else if (kat === 'kantin') { for (let x = x0 + 2; x < x1 - 1.5; x += 3) for (let z = z0 + 2; z < z1 - 1.5; z += 2.2) P('meja', x, z, 2.4, 0.75, 0.8); }
+  // lampu kalimantang & kipas siling
+  if (!['tandas', 'tangga', 'stor', 'laluan', 'kawasan'].includes(kat) && !/dewan/.test(n)) {
+    const nx = Math.max(1, Math.round(w / 3.2)), nz = Math.max(1, Math.round(d / 3.2));
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) P('lampu', x0 + (i + 0.5) * w / nx, z0 + (k + 0.5) * d / nz, 1.2, 0.05, 0.16, H - 0.48);
+    if (w > 5 && d > 4) for (const fx of [x0 + w / 3, x0 + 2 * w / 3]) {
+      P('besi', fx, cz, 0.04, 0.4, 0.04, H - 0.62); P('kipas', fx, cz, 1.2, 0.03, 0.14, H - 0.66); P('kipas', fx, cz, 0.14, 0.03, 1.2, H - 0.66);
+    }
+  }
 }
 
 // ------------------------- WARNA LANTAI (realistik) ----------------------
@@ -541,18 +566,17 @@ function binaBlok(asal) {
       const w = (x1 - x0) * S, d = (yB - yA) * S, cx = X((x0 + x1) / 2), cz = Z((yA + yB) / 2);
       const zDepan = kor < 0 ? Z(yA) : Z(yB), zBelakang = kor < 0 ? Z(yB) : Z(yA);
       // lantai (warna realistik & warna kategori)
-      simpan(g, 'lantai', warnakan(kotakG(w - 0.02, 0.2, d - 0.02, cx, y0, cz, T), warnaLantai(nama, info.kat), info.warnaKat[0]));
+      const gl = warnakan(kotakG(w - 0.02, 0.2, d - 0.02, cx, y0, cz, T), warnaLantai(nama, info.kat), info.warnaKat[0]);
+      lantaiG(a, gl); if (info.kat === 'tangga') tandaG(a, gl, B_TANGGA);
+      simpan(g, 'lantai', gl);
       if (info.kat !== 'laluan') {
         const yc = y0 + 0.1 + hDin / 2, dalam = -kor;
         const depanLuar = d0 === 0, belakangLuar = d1 === 1;
-        if (info.kat !== 'tangga') simpan(g, depanLuar ? mFasad : mCat, kotakG(w, hDin, 0.15, cx, yc, zDepan + dalam * 0.075, T, depanLuar ? MOD_TINGKAP : 0));
-        simpan(g, belakangLuar ? mFasad : mCat, kotakG(w, hDin, 0.15, cx, yc, zBelakang - dalam * 0.075, T, belakangLuar ? MOD_TINGKAP : 0));
-        simpan(g, mCat, kotakG(0.12, hDin, d, X(x0) + 0.06, yc, cz, T));
-        simpan(g, mCat, kotakG(0.12, hDin, d, X(x1) - 0.06, yc, cz, T));
-        if (info.kat !== 'tangga' && depanLuar) {
-          simpan(g, 'pintu', kotakG(0.95, 2.15, 0.08, X(x0) + 0.85, y0 + 0.1 + 1.075, zDepan - kor * 0.02, T));
-          if (w > 6.5) simpan(g, 'pintu', kotakG(0.95, 2.15, 0.08, X(x1) - 0.85, y0 + 0.1 + 1.075, zDepan - kor * 0.02, T));
-        }
+        if (info.kat !== 'tangga') dindingPintu(g, a, depanLuar ? mFasad : mCat, X(x0), X(x1), zDepan + dalam * 0.075, y0 + 0.1, hDin,
+          [X(x0) + 0.9, ...(w > 6.5 ? [X(x1) - 0.9] : [])], 1.0, depanLuar ? MOD_TINGKAP : 0, T, dalam, mCat);
+        if (belakangLuar) simpan(g, mFasad, halangG(a, kotakG(w, hDin, 0.15, cx, yc, zBelakang - dalam * 0.075, T, MOD_TINGKAP)));
+        simpan(g, mCat, halangG(a, kotakG(0.12, hDin, d, X(x0) + 0.06, yc, cz, T)));
+        simpan(g, mCat, halangG(a, kotakG(0.12, hDin, d, X(x1) - 0.06, yc, cz, T)));
         if (info.kat === 'tangga') anakTangga(g, cx, y0, cz, w, d, T);
         else isiBilik(a, nama, info.kat, X(x0) + 0.15, X(x1) - 0.15, Math.min(zDepan, zBelakang) + 0.15, Math.max(zDepan, zBelakang) - 0.15, y0, T);
       }
@@ -563,9 +587,10 @@ function binaBlok(asal) {
     if (!menegak) for (const [nama, tx0, ty0, tx1, ty1] of blok.tanggaLuar || []) {
       const info = infoBilik(nama, asal.nama, a);
       const w = (tx1 - tx0) * S, d = (ty1 - ty0) * S, cx = X((tx0 + tx1) / 2), cz = Z((ty0 + ty1) / 2), yc = y0 + 0.1 + hDin / 2;
-      simpan(g, 'lantai', warnakan(kotakG(w, 0.2, d, cx, y0, cz), '#bdb7ab', info.warnaKat[0]));
-      simpan(g, mCat, kotakG(0.15, hDin, d, X(tx0) + 0.075, yc, cz)); simpan(g, mCat, kotakG(0.15, hDin, d, X(tx1) - 0.075, yc, cz));
-      simpan(g, mFasad, kotakG(w, hDin, 0.15, cx, yc, Z(ty0) + 0.075, null, MOD_TINGKAP));
+      const gl = warnakan(kotakG(w, 0.2, d, cx, y0, cz), '#bdb7ab', info.warnaKat[0]);
+      lantaiG(a, gl); tandaG(a, gl, B_TANGGA); simpan(g, 'lantai', gl);
+      simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx0) + 0.075, yc, cz))); simpan(g, mCat, halangG(a, kotakG(0.15, hDin, d, X(tx1) - 0.075, yc, cz)));
+      simpan(g, mFasad, halangG(a, kotakG(w, hDin, 0.15, cx, yc, Z(ty0) + 0.075, null, MOD_TINGKAP)));
       anakTangga(g, cx, y0, cz, w, d, null);
       daftarBilik(info, new THREE.Box3(new THREE.Vector3(X(tx0), y0, Z(ty0)), new THREE.Vector3(X(tx1), y0 + H - 0.1, Z(ty1))), a, g);
       if (a === nAras) {
@@ -576,7 +601,7 @@ function binaBlok(asal) {
     }
     // koridor: lantai, tembok, tiang
     const kw = (xMax - xMin) * S, kcx = X((xMin + xMax) / 2);
-    simpan(g, 'koridor', kotakG(kw, 0.2, LEBAR_KORIDOR * S, kcx, y0, korZ, T, 2.5, 2.5));
+    simpan(g, 'koridor', lantaiG(a, kotakG(kw, 0.2, LEBAR_KORIDOR * S, kcx, y0, korZ, T, 2.5, 2.5)));
     const potong = [[xMin, xMax]];
     for (const [j0, j1] of bukaan) for (let k = potong.length - 1; k >= 0; k--) {
       const [p0, p1] = potong[k]; if (j1 <= p0 || j0 >= p1) continue;
@@ -595,16 +620,18 @@ function binaBlok(asal) {
         const tm = std('#ffffff', { map: tekstur(c) }), pm = MAT[kCat(wTembok)];
         const m = new THREE.Mesh(new THREE.BoxGeometry(lw, tTembok, 0.2), [pm, pm, pm, pm, kor > 0 ? tm : pm, kor < 0 ? tm : pm]);
         m.position.set(X((p0 + p1) / 2), y0 + 0.1 + tTembok / 2, zt); m.castShadow = m.receiveShadow = true; g.add(m);
-      } else simpan(g, kCat(wTembok), kotakG(lw, tTembok, 0.2, X((p0 + p1) / 2), y0 + 0.1 + tTembok / 2, zt, T));
+        tandaKotakXZ(a, X(p0), zt - 0.1, X(p1), zt + 0.1, B_HALANG);
+      } else { const gt = kotakG(lw, tTembok, 0.2, X((p0 + p1) / 2), y0 + 0.1 + tTembok / 2, zt, T); if (a > 1) halangG(a, gt); simpan(g, kCat(wTembok), gt); }
       if (a > 1) simpan(g, kCat('#e8e4dc'), kotakG(lw, 0.08, 0.3, X((p0 + p1) / 2), y0 + 0.1 + tTembok + 0.04, zt, T));
     }
     const tx = [...new Set(senarai.flatMap(b => [b[1], b[2]]))];
-    for (const x of tx) simpan(g, mTiang, kotakG(0.35, H, 0.35, X(x), y0 + H / 2, korTepi - kor * 0.18, T));
+    for (const x of tx) simpan(g, mTiang, halangG(a, kotakG(0.35, H, 0.35, X(x), y0 + H / 2, korTepi - kor * 0.18, T)));
   });
   // siling teratas + bumbung pelana
   const z0 = Z(Math.min(by0, ky0)), z1 = Z(Math.max(by1, ky1)), dTot = z1 - z0, zc = (z0 + z1) / 2;
   const base = nAras * H, ov = 0.9, half = dTot / 2 + ov, naik = 2.6, th = Math.atan(naik / half), Lx = (xMax - xMin) * S + 2 * ov, xc = X((xMin + xMax) / 2);
   simpan(kumpBumbung, 'siling', kotakG((xMax - xMin) * S, 0.25, dTot, xc, base, zc, T));
+  asal._kotak = keDunia(new THREE.Box3(new THREE.Vector3(X(xMin), 0, z0), new THREE.Vector3(X(xMax), base, z1)));
   for (const s of [-1, 1]) {
     const gg = new THREE.BoxGeometry(Lx, 0.12, half / Math.cos(th)); skalaUV(gg, Lx, 0.12, half / Math.cos(th), 2.2);
     gg.rotateX(s * th); gg.translate(xc, base + 0.15 + naik / 2, zc + s * half / 2); if (T) gg.applyMatrix4(T);
@@ -627,6 +654,22 @@ function binaBlok(asal) {
   asal._pusat = p.clone(); asal._nAras = nAras;
 }
 
+// Dinding dengan bukaan pintu (daun pintu terbuka ke dalam)
+function dindingPintu(g, a, mat, xa, xb, z, yb, h, pintuX, lebar, uv, T, dalam, matAtas) {
+  const yc = yb + h / 2, tP = 2.15;
+  const bukaan = pintuX.map(px => [px - lebar / 2, px + lebar / 2]).sort((p, q) => p[0] - q[0]);
+  let u = xa;
+  for (const [g0, g1] of [...bukaan, [xb, xb]]) {
+    if (g0 - u > 0.02) simpan(g, mat, halangG(a, kotakG(g0 - u, h, 0.15, (u + g0) / 2, yc, z, T, uv)));
+    u = g1;
+  }
+  for (const [g0, g1] of bukaan) {
+    simpan(g, matAtas, kotakG(g1 - g0, h - tP, 0.15, (g0 + g1) / 2, yb + tP + (h - tP) / 2, z, T));
+    simpan(g, kCat('#4a3a2c'), kotakG(lebar + 0.1, 0.08, 0.2, (g0 + g1) / 2, yb + tP + 0.04, z, T));
+    simpan(g, 'pintu', halangG(a, kotakG(0.05, tP, lebar - 0.05, g0 + 0.05, yb + tP / 2, z + dalam * (0.075 + (lebar - 0.05) / 2), T)));
+  }
+}
+
 function anakTangga(g, cx, y0, cz, w, d, T) {
   const n = 9;
   for (let k = 0; k < n; k++) {
@@ -641,9 +684,9 @@ function binaJejantas(j) {
   const w = (j.x1 - j.x0) * S, d = (j.y1 - j.y0) * S, cx = X((j.x0 + j.x1) / 2), cz = Z((j.y0 + j.y1) / 2);
   for (const a of j.aras) {
     const g = kumpAras[a], y0 = (a - 1) * H;
-    simpan(g, 'koridor', kotakG(w, 0.2, d, cx, y0, cz, null, 2.5, 2.5));
-    if (a > 1) for (const sx of [-1, 1]) simpan(g, kCat('#F5C66A'), kotakG(0.2, 1.05, d, cx + sx * (w / 2 - 0.1), y0 + 0.62, cz));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) simpan(g, kCat('#E08C7A'), kotakG(0.3, H, 0.3, cx + sx * (w / 2 - 0.15), y0 + H / 2, cz + sz * (d / 2 - 0.15)));
+    simpan(g, 'koridor', lantaiG(a, kotakG(w, 0.2, d, cx, y0, cz, null, 2.5, 2.5)));
+    if (a > 1) for (const sx of [-1, 1]) simpan(g, kCat('#F5C66A'), halangG(a, kotakG(0.2, 1.05, d, cx + sx * (w / 2 - 0.1), y0 + 0.62, cz)));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) simpan(g, kCat('#E08C7A'), halangG(a, kotakG(0.3, H, 0.3, cx + sx * (w / 2 - 0.15), y0 + H / 2, cz + sz * (d / 2 - 0.15))));
   }
   const top = Math.max(...j.aras) * H;
   simpan(kumpBumbung, 'siling', kotakG(w, 0.2, d, cx, top, cz));
@@ -671,17 +714,17 @@ function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, b
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std('#ffffff', { map: tekstur(c) }));
     m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.04, cz); m.receiveShadow = true; g.add(m);
   } else if (jenis === 'pondok' || jenis === 'laluan') {
-    simpan(g, kCat(jenis === 'pondok' ? '#bfb8ab' : '#b9b3a7'), kotakG(w, 0.15, d, cx, 0.08, cz));
+    simpan(g, kCat(jenis === 'pondok' ? '#bfb8ab' : '#b9b3a7'), lantaiG(1, kotakG(w, 0.15, d, cx, 0.08, cz)));
     const lk = jenis === 'pondok' ? 5 : 4, nx = Math.max(1, Math.round(w / lk)), nz = Math.max(1, Math.round(d / lk));
     for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
       if (jenis === 'laluan' && k > 0 && k < nz) continue;
       const geo = new THREE.CylinderGeometry(0.13, 0.13, tinggi, 8); geo.translate(cx - w / 2 + 0.25 + i * (w - 0.5) / nx, tinggi / 2, cz - d / 2 + 0.25 + k * (d - 0.5) / nz);
-      simpan(g, 'kaki', geo);
+      simpan(g, 'kaki', halangG(1, geo));
     }
     const m = new THREE.Mesh(geomBumbung(w + 0.6, d + 0.6, jenis === 'pondok' ? Math.min(2.4, Math.min(w, d) * 0.3) : 0.6, jenis === 'pondok'), MAT[kZink(warnaBumbung)]);
     m.position.set(cx, tinggi, cz); m.castShadow = true; m.receiveShadow = true; kumpBumbung.add(m);
   } else if (jenis === 'pentas') {
-    simpan(g, kCat('#2E9E4F'), kotakG(w, tinggi, d, cx, tinggi / 2, cz));
+    simpan(g, kCat('#2E9E4F'), halangG(1, kotakG(w, tinggi, d, cx, tinggi / 2, cz)));
     simpan(g, kCat('#f2f2f2'), kotakG(w - 0.2, 0.06, d - 0.2, cx, tinggi + 0.03, cz));
     ['#C62828', '#1565C0', '#F9A825'].forEach((wb, k) => {
       const x = cx - 1.5 + k * 1.5; simpan(g, 'kaki', kotakG(0.1, 8, 0.1, x, 4 + tinggi, cz + d / 2 - 0.3));
@@ -689,12 +732,11 @@ function binaLain([nama, x0, y0, x1, y1, tinggi, dinding, warnaBumbung, jenis, b
     });
   } else {
     const mF = kFasad(dinding), yc = tinggi / 2 + 0.05;
-    simpan(g, 'lantai', warnakan(kotakG(w, 0.12, d, cx, 0.06, cz), warnaLantai(nama, info.kat), info.warnaKat[0]));
-    simpan(g, mF, kotakG(w, tinggi, 0.15, cx, yc, Z(y0) + 0.075, null, MOD_TINGKAP));
-    simpan(g, mF, kotakG(w, tinggi, 0.15, cx, yc, Z(y1) - 0.075, null, MOD_TINGKAP));
-    simpan(g, mF, kotakG(0.15, tinggi, d, X(x0) + 0.075, yc, cz, null, MOD_TINGKAP));
-    simpan(g, mF, kotakG(0.15, tinggi, d, X(x1) - 0.075, yc, cz, null, MOD_TINGKAP));
-    simpan(g, 'pintu', kotakG(1.6, 2.2, 0.08, cx, 1.15, Z(y0) - 0.02));
+    simpan(g, 'lantai', lantaiG(1, warnakan(kotakG(w, 0.12, d, cx, 0.06, cz), warnaLantai(nama, info.kat), info.warnaKat[0])));
+    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y0) + 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, 1, kCat(dinding));
+    dindingPintu(g, 1, mF, X(x0), X(x1), Z(y1) - 0.075, 0.05, tinggi, [cx], 1.5, MOD_TINGKAP, null, -1, kCat(dinding));
+    simpan(g, mF, halangG(1, kotakG(0.15, tinggi, d, X(x0) + 0.075, yc, cz, null, MOD_TINGKAP)));
+    simpan(g, mF, halangG(1, kotakG(0.15, tinggi, d, X(x1) - 0.075, yc, cz, null, MOD_TINGKAP)));
     isiBilik(1, nama, info.kat, X(x0) + 0.2, X(x1) - 0.2, Z(y0) + 0.2, Z(y1) - 0.2, 0, null);
     simpan(kumpBumbung, 'siling', kotakG(w, 0.2, d, cx, tinggi + 0.05, cz));
     const m = new THREE.Mesh(geomBumbung(w + 1.2, d + 1.2, jenis === 'dewan' ? 2.8 : 1.9, jenis === 'dewan'), MAT[kZink(warnaBumbung)]);
@@ -738,12 +780,14 @@ function binaPersekitaran() {
         const geo = new THREE.BoxGeometry(pj, h, tb); geo.rotateY(sud); geo.translate(tg.x, y, tg.z); simpan(g, kCat(wr), geo);
       }
       for (let s = 0; s <= pj; s += 0.35) { const p = p0.clone().lerp(p1, s / pj); simpan(g, kCat('#3E5B3A'), kotakG(0.05, 1.4, 0.05, p.x, 1.25, p.z), false); }
+      for (let s = 0; s <= pj; s += 0.1) { const p = p0.clone().lerp(p1, s / pj); tandaKotakXZ(1, p.x - 0.13, p.z - 0.13, p.x + 0.13, p.z + 0.13, B_HALANG); }
       for (let s = 0; s <= pj; s += 3) { const p = p0.clone().lerp(p1, s / pj); simpan(g, kCat('#d9c9a8'), kotakG(0.35, 2.1, 0.35, p.x, 1.05, p.z)); }
     }
   }
   const zg = Z(t[0][1]);
   for (const [g0, g1] of PAGAR.pintu) {
-    for (const gx of [g0, g1]) simpan(g, kCat('#8B3A2E'), kotakG(0.8, 2.9, 0.8, X(gx), 1.45, zg));
+    for (const gx of [g0, g1]) simpan(g, kCat('#8B3A2E'), halangG(1, kotakG(0.8, 2.9, 0.8, X(gx), 1.45, zg)));
+    tandaKotakXZ(1, X(g0), zg - 0.5, X(g0) + (g1 - g0) * S * 0.45, zg - 0.3, B_HALANG);
     for (let x = X(g0) + 0.5; x < X(g0) + (g1 - g0) * S * 0.45; x += 0.18) simpan(g, kCat('#2b2b2b'), kotakG(0.04, 1.7, 0.04, x, 0.95, zg - 0.4), false);
     simpan(g, kCat('#2b2b2b'), kotakG((g1 - g0) * S * 0.45, 0.08, 0.06, X(g0) + (g1 - g0) * S * 0.25, 1.75, zg - 0.4));
   }
@@ -785,6 +829,7 @@ function binaSekitar() {
   let k2 = 0;
   rendang.forEach(([x, y], k) => {
     const s = 0.9 + ((k * 37) % 10) / 18, p = new THREE.Vector3(X(x), 0, Z(y));
+    tandaKotakXZ(1, p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, B_HALANG);
     batang.setMatrixAt(k, new THREE.Matrix4().compose(p.clone().setY(1.6 * s), _q, new THREE.Vector3(1, 3.2 * s, 1)));
     for (let i = 0; i < 3; i++) {
       const o = new THREE.Vector3(Math.cos(i * 2.1 + k) * 1.1 * s, 3.6 * s + i * 0.5 * s, Math.sin(i * 2.1 + k) * 1.1 * s);
@@ -795,6 +840,7 @@ function binaSekitar() {
   const pelepah = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#4f8a3a', { roughness: 0.9 }), kelapa.length * 8);
   kelapa.forEach(([x, y], k) => {
     const i = rendang.length + k, p = new THREE.Vector3(X(x), 0, Z(y)), t = 7.5;
+    tandaKotakXZ(1, p.x - 0.3, p.z - 0.3, p.x + 0.3, p.z + 0.3, B_HALANG);
     batang.setMatrixAt(i, new THREE.Matrix4().compose(p.clone().setY(t / 2), _q, new THREE.Vector3(0.8, t, 0.8)));
     for (let f = 0; f < 8; f++) {
       const a = f / 8 * Math.PI * 2 + k, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a, -0.45, 'YXZ'));
@@ -831,7 +877,8 @@ function binaPerabot() {
   const kotakUnit = new THREE.BoxGeometry(1, 1, 1);
   for (const [k, list] of Object.entries(perabot)) {
     const [a, jenis] = k.split('|');
-    const m = new THREE.InstancedMesh(kotakUnit, std(PERABOT_BAHAN[jenis], { roughness: 0.7 }), list.length);
+    const mat = jenis === 'lampu' ? std('#ffffff', { emissive: '#fff4dc', emissiveIntensity: 0.9 }) : std(PERABOT_BAHAN[jenis], { roughness: 0.7 });
+    const m = new THREE.InstancedMesh(kotakUnit, mat, list.length);
     list.forEach((mm, i) => m.setMatrixAt(i, mm));
     m.receiveShadow = true; m.castShadow = false; kumpAras[+a].add(m);
   }
@@ -896,6 +943,7 @@ function terbangKeBilik(info, jarak = 38) {
 }
 
 // ------------------------- KEADAAN -------------------------------------
+const jalan = { aktif: false, pov: true, pos: new THREE.Vector3(), yaw: Math.PI, pitch: -0.05, aras: 1, fasa: 0, laju: 0, arahBadan: Math.PI, kam: null, simpanKam: null, tLok: 0 };
 let arasPilih = 0, leraian = false, labelHidup = true, modWarna = false, dipilih = null, hasilCari = [], perluRender = true;
 const JARAK_LERAI = 5.5;
 const $ = id => document.getElementById(id);
@@ -919,7 +967,7 @@ function kemasSasaran() {
 function kemasLabel() {
   for (const b of bilik) {
     const lain = b.info?.lain || b.lain;
-    b.label.visible = labelHidup && !leraian && arasPilih > 0 && b.a === arasPilih && !(b.kat === 'laluan') && !(lain && b.kat === 'kawasan' && !/padang/i.test(b.nama));
+    b.label.visible = !jalan.aktif && labelHidup && !leraian && arasPilih > 0 && b.a === arasPilih && !(b.kat === 'laluan') && !(lain && b.kat === 'kawasan' && !/padang/i.test(b.nama));
   }
 }
 
@@ -966,11 +1014,12 @@ function paparBilik(info) {
   papar(`<h2>${esc(info.nama)}</h2>
     <div class="cip"><span>${info.warnaKat.map(titik).join('')}${esc(info.jenis)}</span>${info.blok ? `<span>${esc(info.blok)}</span>` : ''}<span>Aras ${info.aras}</span></div>
     ${sama.length ? `<h3>Juga di ${esc(info.blok)}, Aras ${info.aras}</h3><div class="senarai">${sama.slice(0, 14).map(b => `<button data-i="${bilik.indexOf(b)}">${titik(b.warnaKat[0])}${esc(b.nama)}</button>`).join('')}</div>` : ''}
-    <div class="tindak"><button class="utama" id="kFokus">Fokus</button>${info.lain ? '' : `<button id="kAras">Lihat Aras ${info.aras}</button>`}<button id="kKongsi">Kongsi pautan</button></div>`);
+    <div class="tindak"><button class="utama" id="kJalan">Jalan ke sini</button><button id="kFokus">Fokus</button>${info.lain ? '' : `<button id="kAras">Lihat Aras ${info.aras}</button>`}<button id="kKongsi">Kongsi pautan</button></div>`);
   elIsiKad.querySelectorAll('.senarai button').forEach(b => b.onclick = () => pilih(bilik[+b.dataset.i], { terbang: true }));
   $('kFokus').onclick = () => { if (!info.lain && arasPilih !== info.aras && !leraian) setAras(info.aras); terbangKeBilik(info, 22); };
   if ($('kAras')) $('kAras').onclick = () => setAras(info.aras);
   $('kKongsi').onclick = () => kongsi(info);
+  $('kJalan').onclick = () => masukJalan(info);
 }
 function pilih(info, { terbang = false } = {}) {
   dipilih = info; kosongSorot('pilih'); buatSorot(info, '#FFC83D', 'pilih');
@@ -1086,6 +1135,280 @@ $('bSenarai').onclick = () => { binaLaci(); $('laci').hidden = false; };
 $('tutupLaci').onclick = () => $('laci').hidden = true;
 $('laci').addEventListener('click', e => { if (e.target.id === 'laci') $('laci').hidden = true; });
 
+// =====================================================================
+//  ORANG (pelawat, murid, guru) — dibina daripada bentuk ringkas
+// =====================================================================
+const matOrang = new Map();
+const mo = (w, o = {}) => { const k = w + JSON.stringify(o); if (!matOrang.has(k)) matOrang.set(k, std(w, { roughness: 0.8, ...o })); return matOrang.get(k); };
+function binaOrang({ baju = '#ffffff', seluar = '#1f3a6b', kulit = '#c68b62', kepala = 'rambut', skala = 1, kasut = '#222222', tag = false } = {}) {
+  const g = new THREE.Group();
+  const kotak = (w, h, d, m) => { const x = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); x.castShadow = true; return x; };
+  const kaki = [-0.11, 0.11].map(x => {
+    const piv = new THREE.Group(); piv.position.set(x, 0.86, 0);
+    const k = kotak(0.17, 0.78, 0.19, mo(seluar)); k.position.y = -0.39; piv.add(k);
+    const ks = kotak(0.18, 0.09, 0.27, mo(kasut)); ks.position.set(0, -0.82, 0.04); piv.add(ks);
+    g.add(piv); return piv;
+  });
+  const badan = kotak(0.46, 0.62, 0.25, mo(baju)); badan.position.y = 1.17; g.add(badan);
+  if (kepala === 'tudung') { const kain = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.3, 0.42, 14), mo('#f4f4f2')); kain.position.y = 1.34; kain.castShadow = true; g.add(kain); }
+  const tangan = [-0.3, 0.3].map(x => {
+    const piv = new THREE.Group(); piv.position.set(x, 1.44, 0);
+    const t = kotak(0.12, 0.58, 0.14, mo(baju)); t.position.y = -0.27; piv.add(t);
+    const tg = kotak(0.1, 0.12, 0.11, mo(kulit)); tg.position.y = -0.62; piv.add(tg);
+    g.add(piv); return piv;
+  });
+  const leher = kotak(0.12, 0.08, 0.12, mo(kulit)); leher.position.y = 1.52; g.add(leher);
+  const muka = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 12), mo(kulit)); muka.position.y = 1.67; muka.castShadow = true; g.add(muka);
+  if (kepala === 'rambut') { const r = new THREE.Mesh(new THREE.SphereGeometry(0.142, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mo('#1d1712')); r.position.y = 1.685; r.rotation.x = -0.25; g.add(r); }
+  if (kepala === 'tudung') { const t = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), mo('#f4f4f2')); t.position.y = 1.67; t.rotation.x = -0.35; g.add(t); }
+  if (kepala === 'songkok') { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.11, 16), mo('#111111')); t.position.y = 1.79; g.add(t); }
+  if (kepala === 'topi') { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16), mo('#1a2a4a')); t.position.y = 1.8; const p = kotak(0.2, 0.02, 0.12, mo('#1a2a4a')); p.position.set(0, 1.77, 0.15); g.add(t, p); }
+  if (tag) { const t = kotak(0.1, 0.13, 0.02, mo('#ffc83d', { emissive: '#ffc83d', emissiveIntensity: 0.3 })); t.position.set(0.1, 1.27, 0.135); g.add(t); }
+  // mata (supaya nampak arah hadapan)
+  for (const x of [-0.05, 0.05]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), mo('#111111')); m.position.set(x, 1.69, 0.125); g.add(m); }
+  g.scale.setScalar(skala);
+  g.userData = { kaki, tangan };
+  return g;
+}
+function posOrang(o, fasa, kuat) {
+  const s = Math.sin(fasa) * kuat;
+  o.userData.kaki[0].rotation.x = s; o.userData.kaki[1].rotation.x = -s;
+  o.userData.tangan[0].rotation.x = -s * 0.8; o.userData.tangan[1].rotation.x = s * 0.8;
+}
+// Murid dan guru di sekitar sekolah: [x, y, aras, jenis, arah (darjah)]
+const ORANG = [
+  [60, 200, 1, 'mL', 40], [74, 214, 1, 'mP', 220], [92, 192, 1, 'mL', 120], [104, 262, 1, 'mL', 300], [52, 300, 1, 'mP', 10], [120, 332, 1, 'mL', 200],
+  [1100, 190, 1, 'mL', 90], [1122, 176, 1, 'mP', 270], [1080, 205, 1, 'mP', 0],
+  [405, 62, 1, 'jaga', 180], [560, 138, 1, 'guruP', 90], [720, 140, 1, 'guruL', 270], [700, 250, 1, 'mL', 30], [722, 252, 1, 'mP', 200], [744, 247, 1, 'mL', 110],
+  [980, 292, 2, 'mP', 90], [992, 295, 2, 'mL', 260], [257, 250, 1, 'guruL', 0], [600, 470, 2, 'mL', 180], [820, 446, 1, 'guruP', 90],
+];
+const JENIS_ORANG = {
+  mL: { baju: '#f7f7f7', seluar: '#1f3a6b', kepala: 'songkok', skala: 0.8 },
+  mP: { baju: '#2c4f8f', seluar: '#2c4f8f', kepala: 'tudung', skala: 0.8 },
+  guruL: { baju: '#7a3b2e', seluar: '#2a2d33', kepala: 'rambut' },
+  guruP: { baju: '#8e3b74', seluar: '#8e3b74', kepala: 'tudung' },
+  jaga: { baju: '#3c4f6b', seluar: '#1f2733', kepala: 'topi' },
+};
+for (const [x, y, a, j, arah] of ORANG) {
+  const o = binaOrang(JENIS_ORANG[j]); o.position.set(X(x), lantaiY(a), Z(y)); o.rotation.y = THREE.MathUtils.degToRad(arah);
+  posOrang(o, 0.4, (x + y) % 3 === 0 ? 0.3 : 0); kumpAras[a].add(o);
+}
+renderer.shadowMap.needsUpdate = true;
+function lantaiY(a) { return (a - 1) * H + 0.1; }
+
+// Pelawat (watak pemain) + bayang bulat
+const pelawat = binaOrang({ baju: '#2f6db5', seluar: '#2b2f36', kepala: 'rambut', tag: true });
+pelawat.visible = false; scene.add(pelawat);
+const bayangPelawat = (() => {
+  const [c, ctx] = kanvasBaru(64, 64); const gr = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: tekstur(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m;
+})();
+
+// =====================================================================
+//  MOD JALAN-JALAN (pelawat berjalan dalam kawasan sekolah)
+// =====================================================================
+const MULA_JALAN = [420, 45];      // kedudukan mula (piksel pelan): dalam pintu pagar utama
+const bolehCache = [];
+function kiraBoleh(a) {
+  const p = petaAras[a], o = new Uint8Array(p.length), nx = PG.nx;
+  for (let k = 1; k < PG.nz - 1; k++) for (let i = 1; i < nx - 1; i++) {
+    const j = k * nx + i;
+    if (a > 1 && !(p[j] & B_LANTAI)) continue;
+    let ok = 1;
+    for (let dk = -1; dk <= 1 && ok; dk++) for (let di = -1; di <= 1; di++) if (p[j + dk * nx + di] & B_HALANG) { ok = 0; break; }
+    o[j] = ok;
+  }
+  return o;
+}
+const boleh = a => (bolehCache[a] ||= kiraBoleh(a));
+function sel(x, z) { const i = Math.floor((x - PG.x0) / PG.s), k = Math.floor((z - PG.z0) / PG.s); return (i < 0 || k < 0 || i >= PG.nx || k >= PG.nz) ? -1 : k * PG.nx + i; }
+const bolehDi = (a, x, z) => { const j = sel(x, z); return j >= 0 && boleh(a)[j] === 1; };
+const bitDi = (a, x, z, bit) => { const j = sel(x, z); return j >= 0 && (petaAras[a][j] & bit) !== 0; };
+function cariDekat(a, x, z, r = 3) {
+  if (bolehDi(a, x, z)) return [x, z];
+  for (let rr = PG.s; rr <= r; rr += PG.s) for (let t = 0; t < 24; t++) {
+    const u = x + Math.cos(t / 24 * Math.PI * 2) * rr, v = z + Math.sin(t / 24 * Math.PI * 2) * rr;
+    if (bolehDi(a, u, v)) return [u, v];
+  }
+  return null;
+}
+function letak(a, x, z, yaw) {
+  const p = cariDekat(a, x, z, 8) || [x, z];
+  jalan.aras = a; jalan.pos.set(p[0], lantaiY(a), p[1]);
+  if (yaw !== undefined) { jalan.yaw = yaw; jalan.arahBadan = yaw + Math.PI; }
+  jalan.pitch = -0.05; jalan.kam = null; kemasLokasi(true); lukisPetaMini();
+}
+function masukJalan(info) {
+  if (!jalan.aktif) {
+    jalan.simpanKam = { pos: camera.position.clone(), sasaran: controls.target.clone() };
+    tutupKad(); kosongCarian(); setLeraian(false, true); setAras(0); $('laci').hidden = true;
+    controls.autoRotate = false; $('bLawatan').classList.remove('aktif');
+    controls.enabled = false; animKamera = null; camera.near = 0.08; camera.fov = 66; camera.updateProjectionMatrix();
+    jalan.aktif = true; document.body.classList.add('modJalan');
+    labelBlok.forEach(l => l.visible = false); kemasLabel();
+    $('hudJalan').hidden = false; $('tip').hidden = true;
+    toast(telefon ? 'Tolak bulatan di kiri bawah untuk berjalan. Seret skrin untuk menoleh.' : 'Berjalan: W A S D / anak panah (Shift = lari). Seret tetikus untuk menoleh. V = tukar kamera.');
+  } else tutupKad();
+  if (info) { const c = info.kotak.getCenter(new THREE.Vector3()); letak(info.a, c.x, c.z); }
+  else letak(1, X(MULA_JALAN[0]), Z(MULA_JALAN[1]), Math.PI);
+  kemasKamera(); perluRender = true;
+}
+function keluarJalan() {
+  jalan.aktif = false; document.body.classList.remove('modJalan');
+  $('hudJalan').hidden = true; pelawat.visible = false; bayangPelawat.visible = false;
+  camera.near = 0.5; camera.fov = 40; camera.updateProjectionMatrix(); controls.enabled = true;
+  labelBlok.forEach(l => l.visible = true); kemasLabel();
+  const sm = jalan.simpanKam; if (sm) { camera.position.copy(sm.pos); controls.target.copy(sm.sasaran); controls.update(); }
+  kekunci.clear(); joy.x = joy.y = 0; joy.id = null; elTombol.style.transform = ''; perluRender = true;
+}
+function kemasKamera() {
+  pelawat.visible = bayangPelawat.visible = jalan.aktif && !jalan.pov;
+  $('jKamera').innerHTML = jalan.pov ? '<b>Orang Pertama</b><small>tekan: orang ketiga</small>' : '<b>Orang Ketiga</b><small>tekan: orang pertama</small>';
+  jalan.kam = null;
+}
+function togolKamera() { jalan.pov = !jalan.pov; kemasKamera(); perluRender = true; }
+function tukarAras(d) {
+  const a = jalan.aras + d, p = cariDekat(a, jalan.pos.x, jalan.pos.z, 2.5); if (!p) return;
+  const e = $('pudar'); e.style.opacity = 1;
+  setTimeout(() => { letak(a, p[0], p[1]); toast((d > 0 ? 'Naik ke ' : 'Turun ke ') + 'Aras ' + a); e.style.opacity = 0; perluRender = true; }, 280);
+}
+function kemasLokasi(paksa) {
+  const now = performance.now(); if (!paksa && now - jalan.tLok < 250) return; jalan.tLok = now;
+  const { x, z } = jalan.pos, a = jalan.aras;
+  const dlm = bilik.filter(b => b.a === a && b.kat !== 'laluan' && x >= b.kotak.min.x && x <= b.kotak.max.x && z >= b.kotak.min.z && z <= b.kotak.max.z);
+  const b = dlm.find(b => b.kat !== 'kawasan') || dlm[0];
+  let teks;
+  if (b) teks = b.nama + (b.lain ? '' : ` · ${b.blok}, Aras ${a}`);
+  else {
+    const bl = BLOK.find(B => B._kotak && x >= B._kotak.min.x && x <= B._kotak.max.x && z >= B._kotak.min.z && z <= B._kotak.max.z && a <= B._nAras);
+    teks = bl ? `Koridor ${bl.nama} · Aras ${a}` : 'Kawasan sekolah';
+  }
+  $('lokasi').textContent = teks;
+  const diTangga = bitDi(a, x, z, B_TANGGA);
+  $('jNaik').hidden = !(diTangga && a < ARAS_MAKS && cariDekat(a + 1, x, z, 2.5));
+  $('jTurun').hidden = !(diTangga && a > 1 && cariDekat(a - 1, x, z, 2.5));
+}
+// --- input: kayu bedik, papan kekunci, seret untuk menoleh ---
+const kekunci = new Set(), joy = { x: 0, y: 0, id: null };
+const elJoy = $('joystik'), elTombol = elJoy.firstElementChild;
+function gerakJoy(e) {
+  const r = elJoy.getBoundingClientRect(), R = r.width / 2, maks = R * 0.62;
+  let dx = e.clientX - r.left - R, dy = e.clientY - r.top - R; const m = Math.hypot(dx, dy);
+  if (m > maks) { dx *= maks / m; dy *= maks / m; }
+  joy.x = dx / maks; joy.y = -dy / maks; elTombol.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+elJoy.addEventListener('pointerdown', e => { joy.id = e.pointerId; elJoy.setPointerCapture(e.pointerId); gerakJoy(e); e.preventDefault(); });
+elJoy.addEventListener('pointermove', e => { if (e.pointerId === joy.id) gerakJoy(e); });
+const lepasJoy = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; elTombol.style.transform = ''; };
+elJoy.addEventListener('pointerup', lepasJoy); elJoy.addEventListener('pointercancel', lepasJoy);
+const KEKUNCI = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e'];
+addEventListener('keydown', e => {
+  if (!jalan.aktif || e.target === elCari) return;
+  const k = e.key.toLowerCase();
+  if (KEKUNCI.includes(k)) { kekunci.add(k); e.preventDefault(); }
+  if (k === 'v') togolKamera();
+  if (k === 'escape') keluarJalan();
+});
+addEventListener('keyup', e => kekunci.delete(e.key.toLowerCase()));
+addEventListener('blur', () => kekunci.clear());
+let pandang = null;
+kanvas.addEventListener('pointerdown', e => { if (!jalan.aktif || pandang) return; pandang = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+kanvas.addEventListener('pointermove', e => {
+  if (!pandang || e.pointerId !== pandang.id) return;
+  const k = telefon ? 0.0065 : 0.0045;
+  jalan.yaw -= (e.clientX - pandang.x) * k; jalan.pitch = clamp(jalan.pitch - (e.clientY - pandang.y) * k, -1.25, 1.2);
+  pandang.x = e.clientX; pandang.y = e.clientY; perluRender = true;
+});
+const lepasPandang = e => { if (pandang && e.pointerId === pandang.id) pandang = null; };
+kanvas.addEventListener('pointerup', lepasPandang); kanvas.addEventListener('pointercancel', lepasPandang);
+$('bJalan').onclick = () => masukJalan();
+$('jKeluar').onclick = keluarJalan;
+$('jKamera').onclick = togolKamera;
+$('jNaik').onclick = () => tukarAras(1);
+$('jTurun').onclick = () => tukarAras(-1);
+
+// --- kemas kini setiap bingkai ---
+const _kepala = new THREE.Vector3(), _arah = new THREE.Vector3(), _q2 = new THREE.Vector3();
+function kemasJalan(dt) {
+  let mx = joy.x, my = joy.y;
+  if (kekunci.has('w') || kekunci.has('arrowup')) my += 1;
+  if (kekunci.has('s') || kekunci.has('arrowdown')) my -= 1;
+  if (kekunci.has('a')) mx -= 1;
+  if (kekunci.has('d')) mx += 1;
+  if (kekunci.has('arrowleft') || kekunci.has('q')) jalan.yaw += dt * 1.9;
+  if (kekunci.has('arrowright') || kekunci.has('e')) jalan.yaw -= dt * 1.9;
+  const n = Math.hypot(mx, my), mag = Math.min(1, n);
+  const laju = (kekunci.has('shift') || mag > 0.97 && joy.id !== null ? 4.2 : 2.4) * mag;
+  if (n > 0.05) {
+    const sy = Math.sin(jalan.yaw), cy = Math.cos(jalan.yaw);
+    const vx = (-sy * my + cy * mx) / n, vz = (-cy * my - sy * mx) / n, a = jalan.aras;
+    const nx = jalan.pos.x + vx * laju * dt, nz = jalan.pos.z + vz * laju * dt;
+    if (bolehDi(a, nx, nz)) { jalan.pos.x = nx; jalan.pos.z = nz; }
+    else if (bolehDi(a, nx, jalan.pos.z)) jalan.pos.x = nx;
+    else if (bolehDi(a, jalan.pos.x, nz)) jalan.pos.z = nz;
+    let sasar = Math.atan2(vx, vz), beza = ((sasar - jalan.arahBadan + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    jalan.arahBadan += beza * Math.min(1, dt * 10);
+    jalan.fasa += dt * laju * 3.4;
+    kemasLokasi(); lukisPetaMini();
+  }
+  jalan.laju += (laju - jalan.laju) * Math.min(1, dt * 8);
+  const kuat = Math.min(0.75, jalan.laju * 0.26);
+  pelawat.position.copy(jalan.pos); pelawat.rotation.y = jalan.arahBadan; posOrang(pelawat, jalan.fasa, kuat);
+  bayangPelawat.position.set(jalan.pos.x, jalan.pos.y + 0.02, jalan.pos.z);
+  if (jalan.pov) {
+    const bob = Math.abs(Math.sin(jalan.fasa)) * 0.045 * Math.min(1, jalan.laju / 2);
+    camera.position.set(jalan.pos.x, jalan.pos.y + 1.6 + bob, jalan.pos.z);
+    camera.rotation.set(jalan.pitch, jalan.yaw, 0, 'YXZ');
+  } else {
+    const a = jalan.aras, pt = clamp(jalan.pitch - 0.22, -1.1, 0.5);
+    _kepala.set(jalan.pos.x, jalan.pos.y + 1.5, jalan.pos.z);
+    _arah.set(-Math.sin(jalan.yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(jalan.yaw) * Math.cos(pt));
+    let jarak = 0.4;
+    for (let d = 0.4; d <= 4.6; d += 0.1) {
+      _q2.copy(_kepala).addScaledVector(_arah, -d);
+      const j = sel(_q2.x, _q2.z); if (j < 0 || petaAras[a][j] & B_HALANG) break;
+      jarak = d;
+    }
+    const dd = Math.max(0.4, jarak - 0.15);
+    _q2.copy(_kepala).addScaledVector(_arah, -dd);
+    if (dd < 1.6) _q2.y += (1.6 - dd) * 0.9;  // ruang sempit: kamera naik & pandang ke bawah
+    if (bitDi(a, _q2.x, _q2.z, B_LANTAI) || (a > 1)) _q2.y = Math.min(_q2.y, lantaiY(a) + H - 0.35);
+    pelawat.visible = _q2.distanceTo(_kepala) > 0.75;
+    _q2.y = Math.max(_q2.y, lantaiY(a) + 0.4);
+    if (!jalan.kam) jalan.kam = _q2.clone(); else jalan.kam.lerp(_q2, Math.min(1, dt * 12));
+    camera.position.copy(jalan.kam); camera.lookAt(_kepala.x, _kepala.y - 0.25, _kepala.z);
+  }
+}
+// --- peta mini ---
+const PM = { x0: -65, z0: -36, w: 131, h: 73, cw: 262, ch: 146 };
+const asasPeta = [];
+function asasPetaMini(a) {
+  if (asasPeta[a]) return asasPeta[a];
+  const [c, ctx] = kanvasBaru(PM.cw, PM.ch), img = ctx.createImageData(PM.cw, PM.ch), d = img.data, p = petaAras[a];
+  for (let py = 0; py < PM.ch; py++) for (let px = 0; px < PM.cw; px++) {
+    const j = sel(PM.x0 + (px + 0.5) / PM.cw * PM.w, PM.z0 + (py + 0.5) / PM.ch * PM.h), v = j < 0 ? 0 : p[j];
+    let col = a === 1 ? [178, 200, 168, 255] : [0, 0, 0, 0];
+    if (v & B_LANTAI) col = [238, 230, 212, 255];
+    if (v & B_TANGGA) col = [255, 200, 61, 255];
+    if (v & B_HALANG) col = [55, 68, 84, 255];
+    d.set(col, (py * PM.cw + px) * 4);
+  }
+  ctx.putImageData(img, 0, 0); return (asasPeta[a] = c);
+}
+function lukisPetaMini() {
+  const c = $('petaMini'), ctx = c.getContext('2d'), a = jalan.aras;
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (a > 1) { ctx.globalAlpha = 0.35; ctx.drawImage(asasPetaMini(1), 0, 0); ctx.globalAlpha = 1; }
+  ctx.drawImage(asasPetaMini(a), 0, 0);
+  const x = (jalan.pos.x - PM.x0) / PM.w * PM.cw, y = (jalan.pos.z - PM.z0) / PM.h * PM.ch;
+  const dx = -Math.sin(jalan.yaw), dy = -Math.cos(jalan.yaw), sud = Math.atan2(dy, dx);
+  ctx.fillStyle = 'rgba(211,47,47,.28)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 22, sud - 0.55, sud + 0.55); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d32f2f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#0f2742'; ctx.font = '700 11px system-ui'; ctx.fillText('Aras ' + a, 5, 13);
+}
+
 // ------------------------- TEKAN & HOVER -------------------------------
 const raycaster = new THREE.Raycaster(), tetikus = new THREE.Vector2(), _b = new THREE.Box3(), _v = new THREE.Vector3();
 function bilikDiTitik(cx, cy) {
@@ -1112,7 +1435,7 @@ kanvas.addEventListener('pointerdown', e => {
   animKamera = null; $('tip').hidden = true;
 });
 kanvas.addEventListener('pointerup', e => {
-  bilJari = Math.max(0, bilJari - 1); if (!mula) return;
+  bilJari = Math.max(0, bilJari - 1); if (!mula || jalan.aktif) { mula = null; return; }
   const gerak = Math.hypot(e.clientX - mula[0], e.clientY - mula[1]); mula = null;
   if (gerak >= 6) return;
   const b = bilikDiTitik(e.clientX, e.clientY);
@@ -1121,7 +1444,7 @@ kanvas.addEventListener('pointerup', e => {
 kanvas.addEventListener('pointercancel', () => { bilJari = Math.max(0, bilJari - 1); mula = null; });
 let tHover = 0;
 kanvas.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'mouse' || e.buttons) return;
+  if (e.pointerType !== 'mouse' || e.buttons || jalan.aktif) return;
   const now = performance.now(); if (now - tHover < 50) return; tHover = now;
   const b = bilikDiTitik(e.clientX, e.clientY), tip = $('tip');
   kanvas.style.cursor = b ? 'pointer' : 'grab';
@@ -1144,7 +1467,7 @@ let berjalan = true, tLepas = performance.now();
 function gelung(t) {
   if (!berjalan) return;
   requestAnimationFrame(gelung);
-  const dt = Math.min(0.05, (t - tLepas) / 1000); tLepas = t;
+  const dt = Math.min(0.1, (t - tLepas) / 1000); tLepas = t;
   if (animKamera) {
     const u = Math.min(1, (t - animKamera.t0) / animKamera.masa), e = u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
     camera.position.lerpVectors(animKamera.dari, animKamera.ke, e); controls.target.lerpVectors(animKamera.sDari, animKamera.sKe, e);
@@ -1160,7 +1483,7 @@ function gelung(t) {
     if (!u.nampak && Math.abs(dy) < 1.5) g.visible = false;
   }
   if (bergerak) { renderer.shadowMap.needsUpdate = true; perluRender = true; }
-  controls.update();
+  if (jalan.aktif) kemasJalan(dt); else controls.update();
   const ada = kumpSorot.children.length > 0;
   if (ada) {
     const den = 0.5 + 0.5 * Math.sin(t / 1000 * 5);
@@ -1170,7 +1493,7 @@ function gelung(t) {
       s.userData.kulit.material.opacity = (s.userData.jenis === 'pilih' ? 0.18 : 0.1) + 0.22 * den; s.userData.garis.material.opacity = 0.55 + 0.45 * den;
     }
   }
-  if (perluRender || ada || controls.autoRotate) {
+  if (perluRender || ada || controls.autoRotate || jalan.aktif) {
     const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
     elKompas.style.transform = `rotate(${az}rad)`;
     renderer.render(scene, camera); labelRenderer.render(scene, camera); susunLabel(); perluRender = false;
@@ -1223,4 +1546,4 @@ const muat = $('muat'); muat.style.opacity = 0; setTimeout(() => muat.remove(), 
 requestAnimationFrame(gelung);
 
 // Untuk ujian automatik (tidak menjejaskan pengguna)
-window.__pelan = { bilik, cari, setAras, setLeraian, setWarna, pilih, paparBlok, camera, controls, renderer, scene };
+window.__pelan = { bilik, cari, setAras, setLeraian, setWarna, pilih, paparBlok, camera, controls, renderer, scene, jalan, masukJalan, keluarJalan, tukarAras, kekunci, togolKamera, petaAras, boleh, sel, PG };
